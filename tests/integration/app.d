@@ -344,6 +344,18 @@ private void checkOptimization(ref Model normal, ref Model structured)
     assertThrown(structured.laplaceSample(generated));
 }
 
+private void checkLaplaceHessian(ref Model model)
+{
+    auto mode = model.optimize();
+    auto draws = model.laplaceSample(mode, 20, 987);
+    auto fit = model.laplaceSampleWithHessian(mode, 20, 987);
+    assert(fit.draws == draws);
+    // log p(x) = -0.5 * (x1^2 + (x2 - x1)^2) + constant.
+    assert(fit.hessian.length == 4);
+    foreach (i, expected; [-2, 1, 1, -1])
+        assert(abs(fit.hessian[i] - expected) < 1e-6);
+}
+
 private void checkOptimizerJacobian(ref Model model)
 {
     import std.file : write;
@@ -463,6 +475,8 @@ void main(string[] args)
     assertThrown(model.sampleInto(buf[1 .. $], options));
     checkChains(model, 1);
     checkOptimization(model, second);
+    auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
+    checkLaplaceHessian(correlated);
     auto positive = Model(compileModel(buildPath(root, "lognormal.stan")), "{}", 1, dirs);
     checkOptimizerJacobian(positive);
     // TBB keeps the first pool size. Start a new process to exercise two threads.

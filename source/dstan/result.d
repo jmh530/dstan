@@ -9,6 +9,15 @@ struct OptimizationResult
     bool jacobian;             /// Parameter-transform adjustment used to optimize the objective.
 }
 
+/// D-owned Laplace draws and curvature at the supplied optimizer mode.
+struct LaplaceResult
+{
+    Draws draws;      /// One chain of Laplace draws with zero warmup.
+    /// Second derivatives of the mode's selected log objective in unconstrained coordinates.
+    /// For p = Model.numFreeParams, element (row, column) is at column * p + row.
+    double[] hessian;
+}
+
 /// D-owned draws and final per-chain tuning values from adaptive NUTS.
 struct AdaptationResult
 {

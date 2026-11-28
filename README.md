@@ -86,6 +86,8 @@ double firstTheta = approx[0, 0, 2];
 
 The defaults are 1,000 draws and seed one. The leading dimension is one for compatibility with `Draws`. Each row starts with the unnormalized target and approximation log densities, followed by the model outputs. Laplace sampling requests one thread and requires memory quadratic in the number of unconstrained parameters for Stan's dense Hessian.
 
+Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the same draws in `fit.draws` and a D-owned Hessian in `fit.hessian`. With `p = model.numFreeParams`, this is a `p × p` matrix in column-major order. Entry `fit.hessian[column * p + row]` is the second derivative of the log objective at the mode with respect to unconstrained coordinates `row` and `column`. The objective includes the parameter-transform Jacobian adjustment when `mode.jacobian` is true. Only this opt-in call allocates the additional D matrix.
+
 ## Viewing draws with Mir
 
 The [Mir example](examples/mir-draws/source/columns.d) uses `fit.values.sliced(fit.shape)` to view the existing array as chains, saved draws and columns. Selecting one chain and a named column from `fit.savedWarmup` onward gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. Only the example depends on mir-algorithm.
@@ -138,6 +140,8 @@ python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $ming
 Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. WSL uses the Linux setup and produces an ELF shared object.
 
 ## Validation and licensing
+
+The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified all four Hessian entries for a correlated normal and identical Laplace draws with and without Hessian output at the same seed.
 
 The normal-model fixture targets a posterior mean of 2.5 and standard deviation of 1. Integration checks both allocation paths, multiple loaded models, generated quantities, diagnostics, loader errors and resource lifetimes. The optional Python 0.3.3 reference compares the same compiled model and settings. Commands for the ABI fixtures and Python comparison are in the [CI workflow](.github/workflows/test.yml).
 
