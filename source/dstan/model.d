@@ -227,6 +227,32 @@ struct Model
     */
     Draws laplaceSample(const OptimizationResult mode, int draws = 1000, uint seed = 1) @safe
     {
+        return laplaceAllocated(mode, draws, seed, false).draws;
+    }
+
+    /**
+    Draw from the Laplace approximation and save its Hessian at the mode.
+    Params:
+        mode = Complete optimizer result for this model and data, at a mode with
+            negative-definite Hessian. Keep its storage readable and unchanged during the call.
+        draws = Positive number of draws, defaulting to 1000.
+        seed = Draw and generated-quantity RNG seed, defaulting to one.
+    Returns: D-owned LaplaceResult containing the same Draws as laplaceSample and a
+        column-major [numFreeParams, numFreeParams] matrix of second derivatives of the
+        log objective in unconstrained parameter coordinates. The objective includes
+        the parameter-transform Jacobian adjustment when mode.jacobian is true.
+    Throws: Exception for a closed model, incompatible layout or invalid dimensions.
+        StanException on upstream failure.
+    */
+    LaplaceResult laplaceSampleWithHessian(const OptimizationResult mode, int draws = 1000,
+                                           uint seed = 1) @safe
+    {
+        return laplaceAllocated(mode, draws, seed, true);
+    }
+
+    private LaplaceResult laplaceAllocated(const OptimizationResult mode, int draws,
+                                           uint seed, bool saveHessian) @safe
+    {
         if (!handle) throw new Exception("Closed Stan model");
         auto outputs = columns[diagnostics.length .. $];
         const first = optimizerDiagnostics.length;
@@ -246,19 +272,22 @@ struct Model
         static immutable string[] prefix = ["log_p__", "log_q__"];
         auto names = prefix ~ outputs;
         auto values = new double[names.length * draws];
-        runLaplace(center, mode.jacobian, draws, seed, values);
-        return Draws(values, names, [size_t(1), cast(size_t) draws, names.length]);
+        double[] hessian;
+        if (saveHessian && numFreeParams) hessian = new double[numFreeParams * numFreeParams];
+        runLaplace(center, mode.jacobian, draws, seed, values, hessian);
+        return LaplaceResult(Draws(values, names, [size_t(1), cast(size_t) draws, names.length]), hessian);
     }
 
     // TinyStan 0.3.3 copies the full flattened model width from center, including
     // generated quantities. The fresh output holds exactly draws complete rows.
-    // Both slices stay rooted through the synchronous call; neither is retained.
+    // The optional Hessian buffer holds exactly numFreeParams squared doubles.
+    // All pointers stay rooted through the synchronous call. TinyStan retains none.
     private void runLaplace(scope const(double)[] center, bool jacobian, int draws,
-                            uint seed, scope double[] output) @trusted
+                            uint seed, scope double[] output, scope double[] hessian) @trusted
     {
         import core.memory : GC;
-        struct Buffers { const(double)* center; double* output; }
-        auto buffers = Buffers(center.ptr, output.ptr);
+        struct Buffers { const(double)* center; double* output; double* hessian; }
+        auto buffers = Buffers(center.ptr, output.ptr, hessian.ptr);
         GC.addRange(&buffers, buffers.sizeof);
         scope(exit) GC.removeRange(&buffers);
         TinyStanError* error;
@@ -266,7 +295,7 @@ struct Model
         synchronized (typeid(Model))
         {
             status = lib.laplace(handle, buffers.center, null, seed, draws, jacobian,
-                true, 0, 1, buffers.output, output.length, null, &error);
+                true, 0, 1, buffers.output, output.length, buffers.hessian, &error);
         }
         if (status || error) fail(error, "TinyStan Laplace sampling failed");
     }

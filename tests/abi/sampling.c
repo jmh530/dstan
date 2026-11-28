@@ -35,6 +35,8 @@ TINYSTAN_PUBLIC TinyStanModel *tinystan_create_model(
     TinyStanError **err) {
     static TinyStanModel normal = {0, 46340}, oversized = {0, 46341};
     TinyStanModel *model = strcmp(data, "{\"oversized\":true}") == 0 ? &oversized : &normal;
+    static TinyStanModel small = {0, 2};
+    if (strcmp(data, "{\"hessian\":true}") == 0) model = &small;
 #ifdef _WIN32
     model->marker = dstan_runtime_marker();
 #endif
@@ -81,8 +83,13 @@ TINYSTAN_PUBLIC int tinystan_laplace_sample(
     int draws, bool jacobian, bool calculate_lp, int refresh, int threads,
     double *out, size_t count, double *hessian, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
-    if (!mode || json || !calculate_lp || refresh != 0 || threads != 1 || hessian ||
+    if (!mode || json || !calculate_lp || refresh != 0 || threads != 1 ||
+        (hessian != NULL) != (model->num_free_params == 2) ||
         count != (size_t)draws * 5) return 1;
+    if (hessian) {
+        const double entries[] = {1, 2, 3, 4};
+        memcpy(hessian, entries, sizeof(entries));
+    }
     for (int i = 0; i < draws; ++i) {
         out[5 * i] = seed;
         out[5 * i + 1] = jacobian;

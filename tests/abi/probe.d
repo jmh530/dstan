@@ -109,6 +109,10 @@ private void checkSampling(string[] paths)
     enforce(approx.values == [42, 1, 123, 17, 1, 42, 1, 123, 17, 1]);
     auto defaultApprox = model.laplaceSample(mode);
     enforce(defaultApprox.shape == [1, 1000, 5] && defaultApprox.values[0 .. 2] == [1, 0]);
+    auto small = Model(paths[0], `{"hessian":true}`);
+    auto withHessian = small.laplaceSampleWithHessian(small.optimize(optimization), 2, 42);
+    small.close();
+    enforce(withHessian.draws == approx && withHessian.hessian == [1, 2, 3, 4]);
     version (Windows)
     {
         import core.sys.windows.windows;
