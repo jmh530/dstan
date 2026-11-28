@@ -64,13 +64,22 @@ struct SampleOptions
     }
 }
 
-/// Settings for one L-BFGS run.
+/// Algorithm used to find a mode of the selected log objective.
+enum OptimizationAlgorithm
+{
+    lbfgs = dstan.internal.tinystan.lbfgs,   /// Limited-memory BFGS (default).
+    bfgs = dstan.internal.tinystan.bfgs,     /// Full-memory BFGS.
+    newton = dstan.internal.tinystan.newton, /// Newton's method. Requires 1 to 46,341 unconstrained parameters.
+}
+
+/// Settings for one optimization run.
 struct OptimizeOptions
 {
     uint seed = 1;            /// RNG seed for initialization and generated quantities.
     string initialValues;     /// In-memory JSON object of constrained initial values. Empty uses Stan's random start.
     int maxIterations = 2000; /// Positive iteration limit. Stan may stop earlier on convergence.
     bool jacobian = false;    /// Include the parameter-transform log Jacobian in the objective. Outputs remain on the constrained scale.
+    OptimizationAlgorithm algorithm = OptimizationAlgorithm.lbfgs; /// Optimizer, defaulting to L-BFGS.
 }
 
 private string checkedJsonObject(string json) @safe
@@ -171,7 +180,7 @@ struct Model
     @property size_t numFreeParams() const @safe pure nothrow @nogc { return freeParamCount; }
 
     /**
-    Params: options = L-BFGS settings, defaulting to OptimizeOptions.init.
+    Params: options = Optimization settings, defaulting to L-BFGS with OptimizeOptions.init.
     Returns: One D-owned row containing the log objective, Stan's numeric termination
         code and the flattened constrained model outputs, including generated quantities.
         Code 40 indicates that the iteration limit was reached.
@@ -181,6 +190,14 @@ struct Model
     {
         if (!handle) throw new Exception("Closed Stan model");
         if (options.maxIterations <= 0) throw new Exception("Optimization iteration limit must be positive");
+        if (options.algorithm != OptimizationAlgorithm.lbfgs && options.algorithm != OptimizationAlgorithm.bfgs &&
+            options.algorithm != OptimizationAlgorithm.newton)
+            throw new Exception("Invalid optimization algorithm");
+        // Eigen's Newton solve requires a nonempty Hessian. Stan 2.39.0
+        // stores its largest row offset, (p - 1) * p, in a signed int.
+        const p = numFreeParams;
+        if (options.algorithm == OptimizationAlgorithm.newton && (p == 0 || p - 1 > int.max / p))
+            throw new Exception("Newton requires 1 to 46,341 unconstrained parameters");
         if (options.initialValues.length)
             options.initialValues = checkedJsonObject(options.initialValues);
 
@@ -190,7 +207,7 @@ struct Model
         return OptimizationResult(values, names, options.jacobian);
     }
 
-    // The pinned L-BFGS service writes one vector of this exact width. Both
+    // Each pinned optimizer writes one final vector of this exact width. Both
     // GC pointers stay rooted until its synchronous writer and JSON reader return.
     private void runOptimizer(scope double[] output, OptimizeOptions options) @trusted
     {
@@ -205,8 +222,9 @@ struct Model
         int status;
         synchronized (typeid(Model))
         {
-            status = lib.optimize(handle, buffers.inits, options.seed, 1, 2.0, lbfgs,
-                options.maxIterations, options.jacobian, 5, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
+            status = lib.optimize(handle, buffers.inits, options.seed, 1, 2.0,
+                cast(TinyStanOptimizationAlgorithm) options.algorithm, options.maxIterations,
+                options.jacobian, 5, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
                 0, 1, buffers.output, output.length, &error);
         }
         if (status || error) fail(error, "TinyStan optimization failed");

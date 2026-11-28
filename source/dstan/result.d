@@ -1,7 +1,7 @@
 /// Shape and storage of inference results in TinyStan's native order.
 module dstan.result;
 
-/// Final L-BFGS output, usable after closing the model.
+/// Final optimizer output, usable after closing the model.
 struct OptimizationResult
 {
     double[] values;           /// One D-owned row, in the same order as names.

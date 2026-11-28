@@ -95,14 +95,32 @@ private void checkSampling(string[] paths)
     auto model = Model(paths[0]);
     auto mode = model.optimize();
     enforce(mode.names == ["lp__", "converged__", "adapt", "delta", "metric"]);
-    enforce(mode.values == [0, 30, 1, 2000, 0], "Wrong C ABI optimizer defaults");
+    enforce(mode.values == [0, cast(int) lbfgs, 1, 2000, 0], "Wrong C ABI optimizer defaults");
     OptimizeOptions optimization;
     optimization.seed = 123;
     optimization.maxIterations = 17;
     optimization.initialValues = `{"adapt":1}`;
     optimization.jacobian = true;
     auto adjusted = model.optimize(optimization);
-    enforce(adjusted.values == [1, 30, 123, 17, 1], "Wrong explicit optimizer settings");
+    enforce(adjusted.values == [1, cast(int) lbfgs, 123, 17, 1], "Wrong explicit optimizer settings");
+    auto selected = optimization;
+    foreach (i, algorithm; [OptimizationAlgorithm.newton, OptimizationAlgorithm.bfgs, OptimizationAlgorithm.lbfgs])
+    {
+        selected.algorithm = algorithm;
+        enforce(model.optimize(selected).values[1] == [newton, bfgs, lbfgs][i]);
+    }
+    selected.algorithm = cast(OptimizationAlgorithm) 99;
+    import std.exception : collectExceptionMsg;
+    enforce(collectExceptionMsg(model.optimize(selected)) == "Invalid optimization algorithm");
+    foreach (data; [`{"free":0}`, `{"free":46342}`])
+    {
+        auto outside = Model(paths[0], data);
+        selected.algorithm = OptimizationAlgorithm.newton;
+        enforce(collectExceptionMsg(outside.optimize(selected)) == "Newton requires 1 to 46,341 unconstrained parameters");
+        selected.algorithm = OptimizationAlgorithm.bfgs;
+        enforce(outside.optimize(selected).values[1] == bfgs);
+        enforce(outside.optimize().values[1] == lbfgs);
+    }
     auto approx = model.laplaceSample(adjusted, 2, 42);
     enforce(approx.shape == [1, 2, 5] && approx.savedWarmup == 0);
     enforce(approx.names == ["log_p__", "log_q__", "adapt", "delta", "metric"]);
@@ -137,7 +155,7 @@ private void checkSampling(string[] paths)
         options.metric = metric;
         enforce(model.sample(options)[0, 0, 9] == [unit, diagonal, dense][i], "Wrong C ABI metric");
     }
-    import std.exception : assertThrown, collectExceptionMsg;
+    import std.exception : assertThrown;
     auto tooLarge = options;
     tooLarge.chains = int.max;
     tooLarge.initialInverseMetric = [1.0];
@@ -156,6 +174,8 @@ private void checkSampling(string[] paths)
         "Stan did not return a valid final step size for every chain",
         "Expected the unwritten second-chain step size to be rejected");
     auto oversized = Model(paths[0], `{"oversized":true}`);
+    selected.algorithm = OptimizationAlgorithm.newton;
+    enforce(oversized.optimize(selected).values[1] == newton); // Last valid Newton row offset at 46,341.
     assertThrown(oversized.requiredCount(options)); // Dense at 46,341 free parameters.
     options.metric = cast(Metric) 99;
     assertThrown(model.requiredCount(options));

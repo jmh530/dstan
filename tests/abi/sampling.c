@@ -37,6 +37,9 @@ TINYSTAN_PUBLIC TinyStanModel *tinystan_create_model(
     TinyStanModel *model = strcmp(data, "{\"oversized\":true}") == 0 ? &oversized : &normal;
     static TinyStanModel small = {0, 2};
     if (strcmp(data, "{\"hessian\":true}") == 0) model = &small;
+    static TinyStanModel empty = {0, 0}, too_large_for_newton = {0, 46342};
+    if (strcmp(data, "{\"free\":0}") == 0) model = &empty;
+    if (strcmp(data, "{\"free\":46342}") == 0) model = &too_large_for_newton;
 #ifdef _WIN32
     model->marker = dstan_runtime_marker();
 #endif
@@ -65,13 +68,13 @@ TINYSTAN_PUBLIC int tinystan_optimize(
     double tol_grad, double tol_rel_grad, double tol_param, int refresh, int threads,
     double *out, size_t count, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
-    if (count != 5 || id != 1 || init_radius != 2.0 || algorithm != lbfgs ||
+    if (count != 5 || id != 1 || init_radius != 2.0 ||
         history != 5 || alpha != 0.001 || tol_obj != 1e-12 ||
         tol_rel_obj != 1e4 || tol_grad != 1e-8 || tol_rel_grad != 1e7 ||
         tol_param != 1e-8 || refresh != 0 || threads != 1)
         return 1;
     out[0] = jacobian;
-    out[1] = 30;
+    out[1] = algorithm; /* Echo the C enum through the diagnostic slot. */
     out[2] = seed;
     out[3] = iterations;
     out[4] = init == NULL ? 0 : strcmp(init, "{\"adapt\":1}") == 0 ? 1 : -1;
