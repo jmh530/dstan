@@ -346,14 +346,25 @@ private void checkOptimization(ref Model normal, ref Model structured)
 
 private void checkLaplaceHessian(ref Model model)
 {
-    auto mode = model.optimize();
-    auto draws = model.laplaceSample(mode, 20, 987);
-    auto fit = model.laplaceSampleWithHessian(mode, 20, 987);
-    assert(fit.draws == draws);
-    // log p(x) = -0.5 * (x1^2 + (x2 - x1)^2) + constant.
-    assert(fit.hessian.length == 4);
-    foreach (i, expected; [-2, 1, 1, -1])
-        assert(abs(fit.hessian[i] - expected) < 1e-6);
+    OptimizeOptions options;
+    options.initialValues = `{"x":[2,-1]}`;
+    foreach (algorithm; [OptimizationAlgorithm.lbfgs, OptimizationAlgorithm.bfgs, OptimizationAlgorithm.newton])
+    {
+        options.algorithm = algorithm;
+        auto mode = model.optimize(options);
+        assert(mode.names == ["lp__", "converged__", "x.1", "x.2"]);
+        // Newton stops on absolute objective change and reaches about 1.6e-4
+        // in the first coordinate from this start with TinyStan 0.3.3.
+        const tolerance = algorithm == OptimizationAlgorithm.newton ? 3e-4 : 1e-5;
+        assert(abs(mode.values[2]) < tolerance && abs(mode.values[3]) < tolerance);
+        auto draws = model.laplaceSample(mode, 20, 987);
+        auto fit = model.laplaceSampleWithHessian(mode, 20, 987);
+        assert(fit.draws == draws);
+        // log p(x) = -0.5 * (x1^2 + (x2 - x1)^2) + constant.
+        assert(fit.hessian.length == 4);
+        foreach (i, expected; [-2, 1, 1, -1])
+            assert(abs(fit.hessian[i] - expected) < 1e-6);
+    }
 }
 
 private void checkOptimizerJacobian(ref Model model)

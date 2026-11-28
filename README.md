@@ -1,6 +1,6 @@
 # DStan
 
-DStan runs Stan inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, and draw from a Laplace approximation. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
+DStan runs Stan inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from a Laplace approximation. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
 
 ```d
 import dstan;
@@ -56,7 +56,7 @@ Set `settings.maxTreeDepth` to cap tree growth for each NUTS transition. It acce
 
 To reuse storage, allocate `new double[model.requiredCount(settings)]` and pass the slice to `model.sampleInto(buffer, settings)`. The returned count is measured in doubles. To reuse a compiled model, pass the path to its `_model.so` directly to `Model`. Model construction and sampling have separate seeds. The defaults use seed one for each.
 
-## L-BFGS optimization
+## Optimization
 
 `model.optimize()` maximizes the model's log density, including any priors in the model. The normal model above has its maximum at `theta = 2.5`.
 
@@ -68,6 +68,8 @@ auto mode = model.optimize(options);
 assert(mode.names == ["lp__", "converged__", "theta"]);
 double thetaAtMode = mode.values[2];
 ```
+
+L-BFGS is the default. Set `options.algorithm` to `OptimizationAlgorithm.bfgs` or `OptimizationAlgorithm.newton` to select another optimizer. Each returns the same named row for use with Laplace sampling. Newton requires 1 to 46,341 unconstrained parameters. Its dense Hessian can exhaust available memory at smaller sizes.
 
 The defaults use seed one, random initialization and at most 2,000 iterations. Set `options.maxIterations` to change the limit. The first two values are the log objective and Stan's numeric termination code. Code 40 means the iteration limit was reached and the row contains the last iterate. The remaining entries are flattened constrained outputs, including transformed parameters and generated quantities.
 
@@ -141,7 +143,7 @@ Adjust the shell path to your Git installation. With the portable toolchain's de
 
 ## Validation and licensing
 
-The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified all four Hessian entries for a correlated normal and identical Laplace draws with and without Hessian output at the same seed.
+The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified modes from all three optimizers for a correlated normal, all four Hessian entries, and identical Laplace draws with and without Hessian output at the same seed.
 
 The normal-model fixture targets a posterior mean of 2.5 and standard deviation of 1. Integration checks both allocation paths, multiple loaded models, generated quantities, diagnostics, loader errors and resource lifetimes. The optional Python 0.3.3 reference compares the same compiled model and settings. Commands for the ABI fixtures and Python comparison are in the [CI workflow](.github/workflows/test.yml).
 
