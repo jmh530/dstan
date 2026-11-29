@@ -40,6 +40,8 @@ TINYSTAN_PUBLIC TinyStanModel *tinystan_create_model(
     static TinyStanModel empty = {0, 0}, too_large_for_newton = {0, 46342};
     if (strcmp(data, "{\"free\":0}") == 0) model = &empty;
     if (strcmp(data, "{\"free\":46342}") == 0) model = &too_large_for_newton;
+    static TinyStanModel too_large_for_nuts = {0, 2147483648u};
+    if (strcmp(data, "{\"free\":2147483648}") == 0) model = &too_large_for_nuts;
 #ifdef _WIN32
     model->marker = dstan_runtime_marker();
 #endif
@@ -155,6 +157,10 @@ TINYSTAN_PUBLIC int tinystan_sample(
     if (init_inv_metric != NULL) return 1;
     /* Simulate a successful first chain and a second that never wrote its state. */
     if (stepsize_out != NULL) stepsize_out[0] = stepsize;
+    size_t per_chain = out_size / num_chains;
+    bool skip_first = inits && !strcmp(inits, "{\"skip_first\":true}");
+    for (size_t chain = skip_first ? 1 : 0; chain < num_chains; ++chain)
+        out[(chain + 1) * per_chain - 10 + 5] = 0; /* Final divergent__ for this chain. */
     out[9] = metric_choice;
     out[7] = adapt;
     out[8] = delta;
@@ -164,7 +170,7 @@ TINYSTAN_PUBLIC int tinystan_sample(
     out[0] = (double)num_chains;
     out[1] = num_threads;
     out[2] = init_radius;
-    if (!inits) out[3] = 0;
+    if (!inits || skip_first) out[3] = 0;
     else if (!strcmp(inits, "{\"theta\":-2}")) out[3] = 1;
     else if (!strcmp(inits, "{\"theta\":-2}\x1e{\"theta\":2}")) out[3] = 2;
     else return 1;

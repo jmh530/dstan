@@ -468,7 +468,10 @@ struct Model
         import std.math : isFinite;
         if (options.metric != Metric.unit && options.metric != Metric.diagonal && options.metric != Metric.dense)
             throw new Exception("Invalid NUTS metric");
-        // TinyStan 0.3.3 squares this dimension in a signed int even with null metric buffers.
+        // TinyStan 0.3.3 narrows this dimension to int for every metric,
+        // and squares it for dense metrics even with null metric buffers.
+        if (numFreeParams > int.max)
+            throw new Exception("NUTS parameter count exceeds TinyStan signed-int limits");
         if (options.metric == Metric.dense && numFreeParams > 46_340)
             throw new Exception("Dense NUTS metric exceeds 46,340 unconstrained parameters");
         if (options.initialInverseMetric.length)
@@ -610,11 +613,18 @@ struct Model
         TinyStanError* error;
         int status;
         // Upstream installs process-wide interrupt handlers. All DStan calls share this lock.
+        const chainWidth = output.length / options.chains;
+        // The synchronous writer appends complete rows to each chain's block.
+        // divergent__ is always zero or one. Mark its slot in the final row
+        // even in reused caller storage, where old draws may look valid.
+        const lastDivergent = chainWidth - columns.length + 5;
         synchronized (typeid(Model))
         {
             version (Windows)
                 if (options.chains > 1 || options.threads != 1)
                     lib.retainSamplingRuntime();
+            foreach (chain; 0 .. options.chains)
+                output[chain * chainWidth + lastDivergent] = double.nan;
             status = lib.sample(handle, options.chains, buffers.inits, options.seed, 1, options.initRadius,
                 options.warmup, options.draws, cast(TinyStanMetric) options.metric, buffers.metric,
                 options.adapt, options.adaptDelta, 0.05,
@@ -623,6 +633,10 @@ struct Model
                 buffers.output, output.length, buffers.stepSizes, buffers.inverseMetric, &error);
         }
         if (status || error) fail(error, "TinyStan sampling failed");
+        import std.math : isNaN;
+        foreach (chain; 0 .. options.chains)
+            if (isNaN(output[chain * chainWidth + lastDivergent]))
+                throw new Exception("Stan did not write all requested draws for every chain");
     }
 
     private void fail(TinyStanError* error, string fallback)

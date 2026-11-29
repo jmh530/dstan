@@ -1,10 +1,14 @@
 # Architecture
 
+## Dependency policy
+
+Core inference, result access, input serialization and core statistical helpers must work with native D types, ranges and Phobos. The core DUB manifest has no Mir dependencies. Optional examples or separately packaged adapters may resolve Mir through their own manifests. Preserve contiguous backing storage and documented strides so adapters can borrow views. A small amount of independent numerical code in core is acceptable. Core tests run separately from optional integration tests.
+
 ## Build and load
 
 `import dstan` exports compilation, model and result modules. DStan imports `dstan.internal.tinystan` directly from TinyStan's `tinystan.h`, which includes `tinystan_types.h`. Both headers are copied verbatim from TinyStan v0.3.3. The private loader derives function-pointer types with `typeof(&function)`. The package needs no separately generated bindings, import library, C++ shim or DUB dependencies. The integration workflow compares both headers with the release.
 
-Each model library has its own addresses and allocator. The loader first checks the exact TinyStan API version, then resolves the milestone's required symbols. It reports the embedded Stan version separately. POSIX uses local, eager symbol resolution. Windows uses a wide absolute path, scoped dependency-directory registrations and per-handle symbol lookup. A short lock serializes DStan loader registrations. Dependencies must remain available to the OS loader for the model's lifetime.
+Each model library has its own addresses and allocator. Before resolving inference symbols, the loader checks the TinyStan API and embedded Stan versions against the qualified pair, 0.3.3 and 2.39.0. POSIX uses local, eager symbol resolution. Windows uses a wide absolute path, scoped dependency-directory registrations and per-handle symbol lookup. A short lock serializes DStan loader registrations. Dependencies must remain available to the OS loader for the model's lifetime.
 
 `Model.close()` destroys the Stan model and releases DStan's reference to the shared library. The OS loader can keep the library mapped. On Ubuntu, closing a model, replacing its binary at the same path and reopening it returned the original parameter names. Loading the replacement from a distinct path returned the new names. Use a distinct library file for each revision loaded in one process, or reuse the path in a fresh process.
 
@@ -21,6 +25,8 @@ Stan Math initializes static TBB controls on first use. In fresh Windows and Ubu
 On Ubuntu/WSL, a process-directed SIGINT during sampling raised `StanException` with category 2. On native Windows x64, the probe enabled Ctrl+C handling in a private console and used `GenerateConsoleCtrlEvent` to test `CTRL_C_EVENT` and `CTRL_BREAK_EVENT` in separate processes. Each event produced category 2 with one chain on one thread and with two chains on two threads. The fixture delivered the interrupt once every requested worker reached generated quantities. After catching the exception, the probe verified that the application handler received a second event of the same kind and completed another run on the same model. Console-free Windows hosts remain untested.
 
 ## Output
+
+Stan 2.39.0 can log a step-size initialization error and return from adaptive NUTS before writing a chain. TinyStan can then return success. DStan places NaN in the final saved row's `divergent__` slot in each chain before dispatch and checks it after a successful return. The pinned writer appends complete rows, and that diagnostic is boolean. This detects unwritten rows even in reused storage with O(chains) work and no extra output allocation. All NUTS metrics require the unconstrained dimension to fit TinyStan's signed integer conversion.
 
 Single-path Pathfinder passes one path and disables PSIS resampling, selecting TinyStan 0.3.3's single-path writer. The synchronous call shares the inference lock and roots the optional initialization string and D-owned output. Stan writes one row at a time with three diagnostics followed by the flattened model outputs, including generated quantities.
 

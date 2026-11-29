@@ -111,6 +111,8 @@ package(dstan) struct Library
         if (api != [0, 3, 3]) throw new Exception(format("Expected TinyStan 0.3.3, got %d.%d.%d", api[0], api[1], api[2]));
         versionFn = resolve!(Fn!tinystan_stan_version)("tinystan_stan_version");
         versionFn(&stanVersion[0], &stanVersion[1], &stanVersion[2]);
+        if (stanVersion != [2, 39, 0])
+            throw new Exception(format("Expected Stan 2.39.0, got %d.%d.%d", stanVersion[0], stanVersion[1], stanVersion[2]));
         auto separatorFn = resolve!(Fn!tinystan_separator_char)("tinystan_separator_char");
         separator = cast(char) separatorFn();
         create = resolve!(typeof(create))("tinystan_create_model");
