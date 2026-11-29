@@ -42,6 +42,13 @@ if mode == "serial":
     assert path.data.shape == (100, 18)
     np.testing.assert_allclose(np.fromfile(prefix + ".pathfinder").reshape(path.data.shape),
                                path.data, rtol=1e-10, atol=1e-10)
+    multi = structured.pathfinder({}, inits=[{"x": [2, -1]}, {"x": [-1, 2]}], seed=321,
+                                  num_paths=2, num_draws=40, psis_resample=False, num_threads=1)
+    actual = np.fromfile(prefix + ".multi-pathfinder").reshape(80, 18)
+    for path_id in (1, 2):
+        expected = multi.data[multi.data[:, 2] == path_id]
+        assert expected.shape == (40, 18)
+        np.testing.assert_allclose(actual[actual[:, 2] == path_id], expected, rtol=1e-10, atol=1e-10)
     for label, optimized in [
         ("normal", model.optimize({"mu": 2.5}, init={"theta": -2}, seed=321, num_threads=1)),
         ("structured", structured.optimize({}, seed=1, num_threads=1)),

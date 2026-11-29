@@ -1,4 +1,4 @@
-/// Native model compilation, NUTS sampling, optimization, Laplace sampling and single-path Pathfinder.
+/// Native model compilation, NUTS sampling, optimization, Laplace sampling and Pathfinder.
 module dstan;
 public import dstan.compile;
 public import dstan.model;

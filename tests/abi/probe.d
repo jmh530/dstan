@@ -107,6 +107,33 @@ private void checkPathfinder(ref Model model)
             "Pathfinder returned an unexpected number of draws");
 }
 
+private void checkMultiPathfinder(ref Model model)
+{
+    import std.exception : assertThrown, collectExceptionMsg;
+    PathfinderOptions options;
+    options.paths = 2;
+    options.draws = 26;
+    options.initialValues = [`{"x":1}`, `{"x":2}`];
+    auto fit = model.pathfinder(options);
+    enforce(fit.shape == [1, 52, 6] && fit.savedWarmup == 0);
+    foreach (i; 0 .. 26)
+    {
+        enforce(fit[0, i * 2, 2] == 2 && fit[0, i * 2 + 1, 2] == 1);
+        enforce(fit[0, i * 2, 1] == i && fit[0, i * 2 + 1, 1] == i);
+    }
+    options.initialValues = [`{"imbalance":true}`];
+    enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder path 1 returned 25 draws, expected 26");
+    options.initialValues = [`{"bad_id":true}`];
+    enforce(collectExceptionMsg(model.pathfinder(options)) == "Invalid Pathfinder path ID");
+    options.initialValues = ["{}", "{}", "{}"];
+    assertThrown(model.pathfinder(options));
+    options.initialValues = null;
+    options.paths = 0;
+    assertThrown(model.pathfinder(options));
+    options.paths = options.draws = int.max;
+    enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder draw buffer exceeds supported dimensions");
+}
+
 private void checkSampling(string[] paths)
 {
     auto model = Model(paths[0]);
@@ -169,6 +196,7 @@ private void checkSampling(string[] paths)
     double[1] backing;
     options.initialInverseMetric = backing[0 .. 0];
     auto defaults = model.sample(options);
+    checkMultiPathfinder(model);
     enforce(defaults[0, 0, 9] == diagonal, "Expected diagonal metric by default");
     foreach (i, metric; [Metric.unit, Metric.diagonal, Metric.dense])
     {
@@ -252,9 +280,39 @@ private void checkSampling(string[] paths)
 
 void main(string[] args)
 {
-    version (Windows) enum expectedArgs = 6;
+    version (Windows)
+    {
+        import core.sys.windows.windows;
+        import std.file : thisExePath;
+        import std.process : execute;
+        import std.utf : toUTF16z;
+
+        if (args.length == 5 && args[1] == "--pathfinder-runtime")
+        {
+            auto model = Model(args[2]);
+            auto bound = GetModuleHandleW(args[3].toUTF16z);
+            auto decoy = LoadLibraryW(args[4].toUTF16z);
+            enforce(bound && decoy && bound != decoy, "Expected two distinct TBB fixtures");
+            PathfinderOptions options;
+            options.paths = 2;
+            options.draws = 1;
+            model.pathfinder(options);
+            model.close();
+            enforce(FreeLibrary(decoy));
+            enforce(GetModuleHandleW(args[3].toUTF16z) == bound, "Pathfinder runtime was unloaded");
+            enforce(!GetModuleHandleW(args[4].toUTF16z), "Pathfinder pinned the decoy runtime");
+            return;
+        }
+        enum expectedArgs = 6;
+    }
     else enum expectedArgs = 4;
     enforce(args.length == expectedArgs, "Pass the fixture library paths from the CI workflow");
+    version (Windows)
+    {
+        // Pinning lasts for the process lifetime. Exercise Pathfinder independently of NUTS.
+        auto child = execute([thisExePath(), "--pathfinder-runtime"] ~ args[3 .. $]);
+        enforce(child.status == 0, "Pathfinder runtime probe failed\n" ~ child.output);
+    }
     alias Check = extern(C) bool function(TinyStanMetric, size_t, uint, TINYSTAN_PRINT_CALLBACK);
     withSymbol!Check(args[1], "dstan_check_callback", (check) {
         assert(check(diagonal, size_t.max, uint.max, &callback));
