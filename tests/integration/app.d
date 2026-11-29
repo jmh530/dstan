@@ -468,29 +468,74 @@ private void checkPathfinder(ref Model model, ref Model correlated)
     options.paths = 2;
     options.draws = 40;
     options.seed = 321;
-    options.initialValues = [`{"x":[2,-1]}`, `{"x":[1]}`];
-    assert(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder path 2 returned 0 draws, expected 40");
-    options.initialValues = [`{"x":[2,-1]}`, `{"x":[-1,2]}`];
-    auto multi = model.pathfinder(options);
-    assert(multi.shape == [1, 80, fit.names.length] && multi.names == fit.names);
-    size_t[2] counts;
-    foreach (i; 0 .. multi.shape[1])
-    {
-        auto id = multi[0, i, 2];
-        assert(id == 1 || id == 2);
-        counts[cast(int) id - 1]++;
-        assert(multi[0, i, 5] == multi[0, i, 3] + multi[0, i, 4]);
-    }
-    assert(counts == [40, 40]);
-    if (prefix.length) write(prefix ~ ".multi-pathfinder", multi.values);
+    options.initialValues = [`{"x":[2,-1]}`];
+    assert(collectExceptionMsg(correlated.pathfinder(options)) == "Multi-path Pathfinder is disabled for TinyStan 0.3.3");
 
+    options.paths = 1;
     options.maxHistorySize = 1;
     auto shortHistory = correlated.pathfinder(options);
-    assert(shortHistory.shape == [1, 80, 5]);
+    assert(shortHistory.shape == [1, 40, 5]);
     if (prefix.length) write(prefix ~ ".pathfinder-history-one", shortHistory.values);
     options.initialStepSize = 0.25;
     auto changedStep = correlated.pathfinder(options);
     if (prefix.length) write(prefix ~ ".pathfinder-initial-step", changedStep.values);
+}
+
+private void checkPathfinderControls(ref Model model)
+{
+    import std.conv : to;
+    import std.file : write;
+    import std.math : isFinite, isNaN;
+    auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
+    PathfinderOptions options;
+    options.pathId = 7;
+    options.seed = 321;
+    options.initRadius = 0.5;
+    options.objectiveTolerance = 1e-10;
+    options.relativeObjectiveTolerance = 1e3;
+    options.gradientTolerance = 1e-6;
+    options.relativeGradientTolerance = 1e5;
+    options.parameterTolerance = 1e-7;
+    options.maxIterations = 8;
+    options.elboDraws = 9;
+    options.calculateLp = false;
+
+    foreach (draws; [7, 14])
+    {
+        options.draws = draws;
+        auto fit = model.pathfinder(options);
+        assert(fit.shape == [1, draws, 5]);
+        foreach (row; 0 .. fit.shape[1])
+        {
+            assert(fit[0, row, 2] == options.pathId);
+            // Stan retains the target density already computed for each ELBO draw.
+            if (row < options.elboDraws) assert(isFinite(fit[0, row, 1]));
+            else assert(isNaN(fit[0, row, 1]));
+            assert(isFinite(fit[0, row, 0]) && isFinite(fit[0, row, 3]) && isFinite(fit[0, row, 4]));
+        }
+        if (prefix.length) write(prefix ~ ".pathfinder-controls-" ~ to!string(draws), fit.values);
+    }
+}
+
+private void checkPathfinderRecovery(string library, string[] dirs)
+{
+    import std.exception : collectExceptionMsg;
+    import std.format : format;
+    PathfinderOptions options;
+    options.seed = 321;
+    options.initialValues = [`{"x":2}`];
+    options.elboDraws = 4;
+    options.draws = 8;
+    options.calculateLp = false;
+    auto model = Model(library, `{"trigger":1e10}`, 1, dirs);
+    auto ordinary = model.pathfinder(options);
+    const trigger = ordinary[0, options.elboDraws, 3];
+    foreach (i; 0 .. options.elboDraws)
+        assert(abs(ordinary[0, i, 3] - trigger) >= 1e-12);
+    // Reject the first additional draw. Stan replays all four ELBO rows and reports success.
+    auto failing = Model(library, format(`{"trigger":%.17g}`, trigger), 1, dirs);
+    assert(collectExceptionMsg(failing.pathfinder(options)) ==
+        "Pathfinder returned an unexpected target density after the ELBO draws");
 }
 
 private void checkLaplaceHessian(ref Model model)
@@ -685,6 +730,8 @@ void main(string[] args)
     checkOptimization(model, second);
     auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
     checkPathfinder(second, correlated);
+    checkPathfinderControls(correlated);
+    checkPathfinderRecovery(compileModel(buildPath(root, "pathfinder_recovery.stan")), dirs);
     checkLaplaceHessian(correlated);
     checkOptimizerHistory(correlated);
     checkOptimizerTolerances(correlated);

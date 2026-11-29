@@ -111,40 +111,92 @@ private void checkPathfinder(ref Model model)
             "Pathfinder returned an unexpected number of draws");
 }
 
-private void checkMultiPathfinder(ref Model model)
+private void checkPathfinderSettings(ref Model model)
 {
-    import std.exception : assertThrown, collectExceptionMsg;
-    PathfinderOptions options;
-    options.paths = 2;
-    options.draws = 26;
+    import std.exception : collectException, collectExceptionMsg;
+    PathfinderOptions s;
+    s.seed = 1234;
+    s.initRadius = 0;
+    s.objectiveTolerance = 0.125;
+    s.relativeObjectiveTolerance = 0.25;
+    s.gradientTolerance = 0.5;
+    s.relativeGradientTolerance = 1.5;
+    s.parameterTolerance = 2.5;
+    s.maxIterations = 31;
+    s.elboDraws = 4;
+    s.calculateLp = false;
+    s.refresh = -1;
+    s.threads = -1;
+    s.pathId = uint.max;
+    s.maxHistorySize = 9;
+    s.initialStepSize = 0.25;
+    // Below, at and above the threshold for an appended recovery block.
+    foreach (draws; [3, 4, 5])
+    {
+        s.draws = draws;
+        auto fit = model.pathfinder(s);
+        enforce(fit.shape == [1, draws, 6]);
+        foreach (i; 0 .. draws)
+        {
+            enforce(fit[0, i, 2] == uint.max);
+            enforce(fit[0, i, 3] == 0.25 && fit[0, i, 4] == 9);
+        }
+    }
+    s.pathId = 7;
+    foreach (init; [`{"partial":true}`, `{"replay":true}`, `{"bad_id":true}`])
+    {
+        s.initialValues = [init];
+        enforce(collectExceptionMsg(model.pathfinder(s)) == "Pathfinder returned an unexpected number of draws");
+    }
+    s.initialValues = null;
+
+    // Distinguish D validation from an error returned by the native fixture.
+    void requireInvalid(PathfinderOptions invalid)
+    {
+        auto error = collectException(model.pathfinder(invalid));
+        enforce(error && !cast(StanException) error, "Expected invalid Pathfinder settings to be rejected before inference");
+    }
     foreach (invalid; [0, -1])
     {
-        options.maxHistorySize = invalid;
-        enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder history size must be positive");
+        auto elbo = s, iterations = s, history = s;
+        elbo.elboDraws = iterations.maxIterations = history.maxHistorySize = invalid;
+        requireInvalid(elbo);
+        requireInvalid(iterations);
+        requireInvalid(history);
     }
-    options.maxHistorySize = 9;
-    options.initialStepSize = 0.25;
-    options.initialValues = [`{"x":1}`, `{"x":2}`];
-    auto fit = model.pathfinder(options);
-    enforce(fit.shape == [1, 52, 6] && fit.savedWarmup == 0);
-    enforce(fit[0, 0, 4] == 9 && fit[0, 1, 4] == 9);
-    enforce(fit[0, 0, 5] == 0.25 && fit[0, 1, 5] == 0.25);
-    foreach (i; 0 .. 26)
+    foreach (invalid; [0, -2])
     {
-        enforce(fit[0, i * 2, 2] == 2 && fit[0, i * 2 + 1, 2] == 1);
-        enforce(fit[0, i * 2, 1] == i && fit[0, i * 2 + 1, 1] == i);
+        auto threads = s;
+        threads.threads = invalid;
+        requireInvalid(threads);
     }
-    options.initialValues = [`{"imbalance":true}`];
-    enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder path 1 returned 25 draws, expected 26");
-    options.initialValues = [`{"bad_id":true}`];
-    enforce(collectExceptionMsg(model.pathfinder(options)) == "Invalid Pathfinder path ID");
-    options.initialValues = ["{}", "{}", "{}"];
-    assertThrown(model.pathfinder(options));
-    options.initialValues = null;
-    options.paths = 0;
-    assertThrown(model.pathfinder(options));
-    options.paths = options.draws = int.max;
-    enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder draw buffer exceeds supported dimensions");
+    foreach (invalid; [0.0, -1.0, double.nan, double.infinity])
+    {
+        auto obj = s, relObj = s, grad = s, relGrad = s, param = s;
+        obj.objectiveTolerance = relObj.relativeObjectiveTolerance = grad.gradientTolerance =
+            relGrad.relativeGradientTolerance = param.parameterTolerance = invalid;
+        foreach (option; [obj, relObj, grad, relGrad, param]) requireInvalid(option);
+        if (invalid != 0)
+        {
+            auto radius = s;
+            radius.initRadius = invalid;
+            requireInvalid(radius);
+        }
+    }
+    s.initialValues = ["{}", "{}"];
+    requireInvalid(s);
+    s.initialValues = null;
+    s.pathId = 0;
+    requireInvalid(s);
+    s.pathId = 1;
+    s.paths = 0;
+    requireInvalid(s);
+    s.paths = 2;
+    foreach (threads; [1, 2, -1])
+    {
+        s.threads = threads;
+        enforce(collectExceptionMsg(model.pathfinder(s)) == "Multi-path Pathfinder is disabled for TinyStan 0.3.3");
+    }
 }
 
 private void checkNutsSettings(ref Model model)
@@ -298,9 +350,16 @@ private void checkSampling(string[] paths)
     auto model = Model(paths[0]);
     checkNutsSettings(model);
     checkPathfinder(model);
+    checkPathfinderSettings(model);
     auto noParams = Model(paths[0], `{"free":0}`);
     import std.exception : collectExceptionMsg;
     enforce(collectExceptionMsg(noParams.pathfinder()) == "Unsupported Pathfinder parameter count");
+    auto largePath = Model(paths[0], `{"free":2147483647}`);
+    PathfinderOptions largeBlock;
+    largeBlock.draws = 1;
+    largeBlock.elboDraws = int.max;
+    enforce(collectExceptionMsg(largePath.pathfinder(largeBlock)) ==
+        "Pathfinder approximation draws exceed supported dimensions");
     OptimizeOptions step;
     PathfinderOptions pathStep;
     step.initialValues = `{"step":true}`;
@@ -405,7 +464,6 @@ private void checkSampling(string[] paths)
         enforce(collectExceptionMsg(model.sampleInto(reused, incomplete)) == incompleteDraws);
         enforce(reused[$-1] == 123);
     }
-    checkMultiPathfinder(model);
     enforce(defaults[0, 0, 9] == diagonal, "Expected diagonal metric by default");
     foreach (i, metric; [Metric.unit, Metric.diagonal, Metric.dense])
     {
@@ -525,7 +583,7 @@ void main(string[] args)
             {
                 case "--runtime-pathfinder":
                     PathfinderOptions paths;
-                    paths.paths = 2;
+                    paths.threads = 2;
                     paths.draws = 1;
                     model.pathfinder(paths);
                     break;

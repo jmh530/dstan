@@ -107,12 +107,24 @@ struct SampleOptions
 /// Settings for Pathfinder draws without importance resampling.
 struct PathfinderOptions
 {
-    int paths = 1;            /// Positive number of paths. IDs start at one.
+    int paths = 1;            /// Must be one for TinyStan 0.3.3 because the multi-path service has a writer data race.
     int draws = 1000;         /// Positive draw count per path.
     uint seed = 1;            /// Seed for Pathfinder and generated quantities.
-    const(string)[] initialValues; /// Zero JSON objects, one shared object, or one per path.
+    const(string)[] initialValues; /// Zero or one in-memory JSON object of constrained initial values.
     int maxHistorySize = 5;   /// Positive maximum number of L-BFGS inverse-Hessian updates retained per path.
     double initialStepSize = 0.001; /// Finite, positive initial line-search step size for each path.
+    uint pathId = 1;          /// Positive RNG stream ID, written to the path__ column.
+    double initRadius = 2;    /// Finite nonnegative radius for random initialization on the unconstrained scale.
+    double objectiveTolerance = 1e-12;         /// Finite positive tolerance for absolute objective change.
+    double relativeObjectiveTolerance = 1e4;   /// Finite positive relative objective tolerance in units of double.epsilon.
+    double gradientTolerance = 1e-8;           /// Finite positive tolerance for the gradient norm.
+    double relativeGradientTolerance = 1e7;    /// Finite positive relative gradient tolerance in units of double.epsilon.
+    double parameterTolerance = 1e-8;          /// Finite positive tolerance for the norm of the unconstrained parameter change.
+    int maxIterations = 1000; /// Positive L-BFGS iteration limit per path.
+    int elboDraws = 25;       /// Positive draw count for estimating the evidence lower bound at each candidate approximation.
+    bool calculateLp = true;  /// Evaluate lp__ for additional draws. ELBO draws already have target log densities.
+    int refresh = 0;          /// Positive iteration-report interval. Zero silences ordinary logging, negative values enable other messages.
+    int threads = 1;          /// Requested Stan thread count, positive or -1 for available cores.
 }
 
 /// Algorithm used to find a mode of the selected log objective.
@@ -157,11 +169,16 @@ struct LaplaceOptions
     int threads = 1;          /// Requested Stan thread count. Use -1 for available cores.
 }
 
-private void checkInitialStepSize(double step) @safe
+private void checkQuasiNewtonSettings(Options)(ref const Options options) @safe
 {
     import std.math : isFinite;
-    if (!isFinite(step) || step <= 0)
+    if (!isFinite(options.initialStepSize) || options.initialStepSize <= 0)
         throw new Exception("Initial line-search step size must be finite and positive");
+    const double[5] tolerances = [options.objectiveTolerance, options.relativeObjectiveTolerance,
+        options.gradientTolerance, options.relativeGradientTolerance, options.parameterTolerance];
+    foreach (tol; tolerances)
+        if (!isFinite(tol) || tol <= 0)
+            throw new Exception("Optimization tolerances must be finite and positive");
 }
 
 private string checkedJsonObject(string json) @safe
@@ -208,7 +225,6 @@ class StanException : Exception
 private immutable string[] diagnostics = ["lp__", "accept_stat__", "stepsize__", "treedepth__",
     "n_leapfrog__", "divergent__", "energy__"];
 private immutable string[] optimizerDiagnostics = ["lp__", "converged__"];
-private enum pathfinderElboDraws = 25;
 
 /// A scoped, noncopyable owner of one initialized Stan model and its library.
 struct Model
@@ -283,64 +299,67 @@ struct Model
     }
 
     /**
-    Run one or more Pathfinder approximations with target log densities and no resampling.
+    Run a single Pathfinder approximation without importance resampling.
     Params:
-        options = Path count, draws per path, RNG seed, optional constrained initial values
-            and L-BFGS settings for each path. Defaults to one path, 1000 draws, seed one,
-            a history of five updates and an initial line-search step size of 0.001. Requests one thread.
-    Returns: D-owned Draws of shape [1, paths * draws, columns] with zero warmup.
-        Rows retain TinyStan's write order. Column path__ identifies the one-based path.
-    Throws: Exception for a closed model, invalid settings, overflow or unexpected per-path
-        draw counts. StanException on upstream failure.
+        options = Path, initialization, L-BFGS, ELBO and reporting settings. Defaults to
+            one path with ID one, 1000 draws, 25 ELBO draws, seed one and one requested thread.
+    Returns: D-owned Draws of shape [1, draws, columns] with zero warmup.
+        Rows retain TinyStan's write order. Column path__ contains the RNG stream ID.
+        If calculateLp is false, ordinary draws after the first min(draws, elboDraws)
+        have NaN in lp__.
+    Throws: Exception for a closed model, a path count other than one, invalid settings,
+        overflow, an unexpected draw count or a computed target density in a row that
+        should omit it. StanException on upstream failure.
     */
     Draws pathfinder(PathfinderOptions options) @safe
     {
+        import std.algorithm.comparison : max;
+        import std.math : isFinite, isNaN;
         if (!handle) throw new Exception("Closed Stan model");
         if (!numFreeParams || numFreeParams > int.max)
             throw new Exception("Unsupported Pathfinder parameter count");
         const draws = options.draws;
         if (draws <= 0) throw new Exception("Pathfinder draw count must be positive");
         if (options.paths <= 0) throw new Exception("Pathfinder path count must be positive");
+        if (options.paths > 1) throw new Exception("Multi-path Pathfinder is disabled for TinyStan 0.3.3");
+        if (!options.pathId) throw new Exception("Pathfinder path ID must be positive");
+        if (!isFinite(options.initRadius) || options.initRadius < 0)
+            throw new Exception("Initialization radius must be finite and nonnegative");
+        if (options.threads == 0 || options.threads < -1) throw new Exception("Invalid Stan thread count");
         if (options.maxHistorySize <= 0) throw new Exception("Pathfinder history size must be positive");
-        checkInitialStepSize(options.initialStepSize);
-        if (options.initialValues.length > 1 && options.initialValues.length != options.paths)
-            throw new Exception("Supply zero, one shared, or one initial-value object per Pathfinder path");
+        if (options.maxIterations <= 0) throw new Exception("Pathfinder iteration limit must be positive");
+        if (options.elboDraws <= 0) throw new Exception("Pathfinder ELBO draw count must be positive");
+        checkQuasiNewtonSettings(options);
+        if (options.initialValues.length > 1)
+            throw new Exception("Supply at most one initial-value object for Pathfinder");
         auto inits = encodeInitialValues(options.initialValues, lib.separator);
         static immutable string[] prefix = ["lp_approx__", "lp__", "path__"];
         auto names = prefix ~ columns[diagnostics.length .. $];
         // Stan 2.39.0 can append its ELBO rows after a domain error writing a
         // later draw. At most draws - 1 rows have been written at that point.
-        const capacityPerPath = size_t(draws) + (draws > pathfinderElboDraws ? pathfinderElboDraws - 1 : 0);
-        if (names.length > size_t.max / double.sizeof / capacityPerPath / options.paths)
+        const capacity = size_t(draws) + (draws > options.elboDraws ? options.elboDraws - 1 : 0);
+        if (names.length > size_t.max / double.sizeof / capacity)
             throw new Exception("Pathfinder draw buffer exceeds supported dimensions");
-        auto storage = new double[capacityPerPath * options.paths * names.length];
-        const rows = size_t(draws) * options.paths;
-        const count = rows * names.length;
+        // Stan generates a block of ELBO draws even if fewer rows are requested.
+        // Each block has a parameter-by-draw matrix and two log densities per draw.
+        const blockDraws = max(options.elboDraws, draws - options.elboDraws);
+        if (max(numFreeParams, size_t(2)) > size_t.max / double.sizeof / blockDraws)
+            throw new Exception("Pathfinder approximation draws exceed supported dimensions");
+        auto storage = new double[capacity * names.length];
+        const count = size_t(draws) * names.length;
         runPathfinder(storage, options, inits);
-        if (options.paths == 1)
+        if (storage[count - names.length + 2] != options.pathId ||
+            (storage.length > count && !isNaN(storage[count + 2])))
+            throw new Exception("Pathfinder returned an unexpected number of draws");
+        if (!options.calculateLp && draws > options.elboDraws)
         {
-            if (storage[count - names.length + 2] != 1 ||
-                (storage.length > count && storage[count + 2] == 1))
-                throw new Exception("Pathfinder returned an unexpected number of draws");
+            // Recovery can append ELBO rows with computed target densities even
+            // when the total count matches. Ordinary additional rows have NaN.
+            for (size_t i = size_t(options.elboDraws) * names.length + 1; i < count; i += names.length)
+                if (!isNaN(storage[i]))
+                    throw new Exception("Pathfinder returned an unexpected target density after the ELBO draws");
         }
-        else
-        {
-            import std.format : format;
-            import std.math : isNaN;
-            auto observed = new size_t[options.paths];
-            for (size_t i = 2; i < storage.length; i += names.length)
-            {
-                const id = storage[i];
-                if (isNaN(id)) break; // First unwritten row of the contiguous native output.
-                if (id < 1 || id > options.paths || id != cast(int) id)
-                    throw new Exception("Invalid Pathfinder path ID");
-                ++observed[cast(int) id - 1];
-            }
-            foreach (i, n; observed)
-                if (n != draws)
-                    throw new Exception(format("Pathfinder path %s returned %s draws, expected %s", i + 1, n, draws));
-        }
-        return Draws(storage[0 .. count], names, [size_t(1), rows, names.length]);
+        return Draws(storage[0 .. count], names, [size_t(1), size_t(draws), names.length]);
     }
 
     // Both GC pointers stay rooted for the synchronous call. The output length
@@ -357,10 +376,13 @@ struct Model
         synchronized (typeid(Model))
         {
             version (Windows)
-                if (options.paths > 1) lib.retainSamplingRuntime();
-            status = lib.pathfinder(handle, options.paths, buffers.inits, options.seed, 1, 2.0, options.draws,
-                options.maxHistorySize, options.initialStepSize, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
-                true, false, 0, 1, buffers.output, storage.length, &error);
+                if (options.threads != 1) lib.retainSamplingRuntime();
+            status = lib.pathfinder(handle, 1, buffers.inits, options.seed, options.pathId,
+                options.initRadius, options.draws, options.maxHistorySize, options.initialStepSize,
+                options.objectiveTolerance, options.relativeObjectiveTolerance, options.gradientTolerance,
+                options.relativeGradientTolerance, options.parameterTolerance, options.maxIterations,
+                options.elboDraws, 1000, options.calculateLp, false, options.refresh, options.threads,
+                buffers.output, storage.length, &error);
         }
         if (status || error) fail(error, "TinyStan Pathfinder failed");
     }
@@ -387,14 +409,7 @@ struct Model
         if (options.algorithm == OptimizationAlgorithm.lbfgs && options.maxHistorySize <= 0)
             throw new Exception("L-BFGS history size must be positive");
         if (options.algorithm != OptimizationAlgorithm.newton)
-        {
-            checkInitialStepSize(options.initialStepSize);
-            const double[5] tolerances = [options.objectiveTolerance, options.relativeObjectiveTolerance,
-                options.gradientTolerance, options.relativeGradientTolerance, options.parameterTolerance];
-            foreach (tol; tolerances)
-                if (!isFinite(tol) || tol <= 0)
-                    throw new Exception("Optimization tolerances must be finite and positive");
-        }
+            checkQuasiNewtonSettings(options);
         // Eigen's Newton solve requires a nonempty Hessian. Stan 2.39.0
         // stores its largest row offset, (p - 1) * p, in a signed int.
         const p = numFreeParams;
