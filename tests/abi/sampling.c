@@ -68,12 +68,24 @@ TINYSTAN_PUBLIC int tinystan_pathfinder(
     int iterations, int elbo, int multi, bool calculate_lp, bool resample, int refresh,
     int threads, double *out, size_t count, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
-    if (paths != 1 || id != 1 || radius != 2.0 || history != 5 || alpha != 0.001 ||
+    if ((paths != 1 && paths != 2) || id != 1 || radius != 2.0 || history != 5 || alpha != 0.001 ||
         tol_obj != 1e-12 || tol_rel_obj != 1e4 || tol_grad != 1e-8 || tol_rel_grad != 1e7 ||
         tol_param != 1e-8 || iterations != 1000 || elbo != 25 || multi != 1000 ||
         !calculate_lp || resample || refresh != 0 || threads != 1 ||
-        count != ((size_t)draws + (draws > elbo ? elbo - 1 : 0)) * 6)
+        count != paths * ((size_t)draws + (draws > elbo ? elbo - 1 : 0)) * 6)
         return 1;
+    if (paths == 2) {
+        int imbalance = init && !strcmp(init, "{\"imbalance\":true}");
+        int bad_id = init && !strcmp(init, "{\"bad_id\":true}");
+        if (init && !imbalance && !bad_id && strcmp(init, "{\"x\":1}\x1e{\"x\":2}")) return 1;
+        for (int i = 0; i < draws; ++i) {
+            /* Emit path two first and interleave paths to exercise native ordering. */
+            double rows[] = {seed, i, bad_id ? 1.5 : 2, draws, 0, 0,
+                             seed, i, imbalance && i == 0 ? 2 : 1, draws, 0, 0};
+            memcpy(out + (size_t)i * 12, rows, sizeof(rows));
+        }
+        return 0;
+    }
     if (init && !strcmp(init, "{\"partial\":true}")) draws = 25;
     if (init && !strcmp(init, "{\"replay\":true}")) draws = (int)(count / 6);
     for (int i = 0; i < draws; ++i) {

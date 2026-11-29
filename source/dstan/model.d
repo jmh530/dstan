@@ -64,6 +64,15 @@ struct SampleOptions
     }
 }
 
+/// Settings for Pathfinder draws without importance resampling.
+struct PathfinderOptions
+{
+    int paths = 1;            /// Positive number of paths. IDs start at one.
+    int draws = 1000;         /// Positive draw count per path.
+    uint seed = 1;            /// Seed for Pathfinder and generated quantities.
+    const(string)[] initialValues; /// Zero JSON objects, one shared object, or one per path.
+}
+
 /// Algorithm used to find a mode of the selected log objective.
 enum OptimizationAlgorithm
 {
@@ -193,33 +202,74 @@ struct Model
     */
     Draws pathfinder(int draws = 1000, uint seed = 1, string initialValues = null) @safe
     {
+        PathfinderOptions options;
+        options.draws = draws;
+        options.seed = seed;
+        if (initialValues.length) options.initialValues = [initialValues];
+        return pathfinder(options);
+    }
+
+    /**
+    Run one or more Pathfinder approximations with target log densities and no resampling.
+    Params:
+        options = Path count, draws per path, RNG seed and optional constrained initial values.
+            Defaults to one path, 1000 draws and seed one. Requests one thread.
+    Returns: D-owned Draws of shape [1, paths * draws, columns] with zero warmup.
+        Rows retain TinyStan's write order. Column path__ identifies the one-based path.
+    Throws: Exception for a closed model, invalid settings, overflow or unexpected per-path
+        draw counts. StanException on upstream failure.
+    */
+    Draws pathfinder(PathfinderOptions options) @safe
+    {
         if (!handle) throw new Exception("Closed Stan model");
         if (!numFreeParams || numFreeParams > int.max)
             throw new Exception("Unsupported Pathfinder parameter count");
+        const draws = options.draws;
         if (draws <= 0) throw new Exception("Pathfinder draw count must be positive");
-        if (initialValues.length)
-            initialValues = encodeInitialValues([initialValues], lib.separator);
+        if (options.paths <= 0) throw new Exception("Pathfinder path count must be positive");
+        if (options.initialValues.length > 1 && options.initialValues.length != options.paths)
+            throw new Exception("Supply zero, one shared, or one initial-value object per Pathfinder path");
+        auto inits = encodeInitialValues(options.initialValues, lib.separator);
         static immutable string[] prefix = ["lp_approx__", "lp__", "path__"];
         auto names = prefix ~ columns[diagnostics.length .. $];
         // Stan 2.39.0 can append its ELBO rows after a domain error writing a
         // later draw. At most draws - 1 rows have been written at that point.
-        const rows = size_t(draws) + (draws > pathfinderElboDraws ? pathfinderElboDraws - 1 : 0);
-        if (names.length > size_t.max / double.sizeof / rows)
+        const capacityPerPath = size_t(draws) + (draws > pathfinderElboDraws ? pathfinderElboDraws - 1 : 0);
+        if (names.length > size_t.max / double.sizeof / capacityPerPath / options.paths)
             throw new Exception("Pathfinder draw buffer exceeds supported dimensions");
-        auto storage = new double[rows * names.length];
-        const count = size_t(draws) * names.length;
-        runPathfinder(storage, draws, seed, initialValues);
-        // The sequential writer sets every path ID to one. Unwritten D doubles are NaN.
-        if (storage[count - names.length + 2] != 1 ||
-            (storage.length > count && storage[count + 2] == 1))
-            throw new Exception("Pathfinder returned an unexpected number of draws");
-        return Draws(storage[0 .. count], names, [size_t(1), size_t(draws), names.length]);
+        auto storage = new double[capacityPerPath * options.paths * names.length];
+        const rows = size_t(draws) * options.paths;
+        const count = rows * names.length;
+        runPathfinder(storage, options, inits);
+        if (options.paths == 1)
+        {
+            if (storage[count - names.length + 2] != 1 ||
+                (storage.length > count && storage[count + 2] == 1))
+                throw new Exception("Pathfinder returned an unexpected number of draws");
+        }
+        else
+        {
+            import std.format : format;
+            import std.math : isNaN;
+            auto observed = new size_t[options.paths];
+            for (size_t i = 2; i < storage.length; i += names.length)
+            {
+                const id = storage[i];
+                if (isNaN(id)) break; // First unwritten row of the contiguous native output.
+                if (id < 1 || id > options.paths || id != cast(int) id)
+                    throw new Exception("Invalid Pathfinder path ID");
+                ++observed[cast(int) id - 1];
+            }
+            foreach (i, n; observed)
+                if (n != draws)
+                    throw new Exception(format("Pathfinder path %s returned %s draws, expected %s", i + 1, n, draws));
+        }
+        return Draws(storage[0 .. count], names, [size_t(1), rows, names.length]);
     }
 
     // Both GC pointers stay rooted for the synchronous call. The output length
     // includes recovery capacity. TinyStan retains neither pointer.
-    private void runPathfinder(scope double[] storage, int draws,
-                               uint seed, string initialValues) @trusted
+    private void runPathfinder(scope double[] storage, PathfinderOptions options, string initialValues) @trusted
     {
         import core.memory : GC;
         struct Buffers { double* output; const(char)* inits; }
@@ -230,7 +280,9 @@ struct Model
         int status;
         synchronized (typeid(Model))
         {
-            status = lib.pathfinder(handle, 1, buffers.inits, seed, 1, 2.0, draws,
+            version (Windows)
+                if (options.paths > 1) lib.retainSamplingRuntime();
+            status = lib.pathfinder(handle, options.paths, buffers.inits, options.seed, 1, 2.0, options.draws,
                 5, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
                 true, false, 0, 1, buffers.output, storage.length, &error);
         }

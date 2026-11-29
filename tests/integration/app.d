@@ -361,6 +361,27 @@ private void checkPathfinder(ref Model model)
     }
     auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
     if (prefix.length) write(prefix ~ ".pathfinder", fit.values);
+
+    import std.exception : collectExceptionMsg;
+    PathfinderOptions options;
+    options.paths = 2;
+    options.draws = 40;
+    options.seed = 321;
+    options.initialValues = [`{"x":[2,-1]}`, `{"x":[1]}`];
+    assert(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder path 2 returned 0 draws, expected 40");
+    options.initialValues = [`{"x":[2,-1]}`, `{"x":[-1,2]}`];
+    auto multi = model.pathfinder(options);
+    assert(multi.shape == [1, 80, fit.names.length] && multi.names == fit.names);
+    size_t[2] counts;
+    foreach (i; 0 .. multi.shape[1])
+    {
+        auto id = multi[0, i, 2];
+        assert(id == 1 || id == 2);
+        counts[cast(int) id - 1]++;
+        assert(multi[0, i, 5] == multi[0, i, 3] + multi[0, i, 4]);
+    }
+    assert(counts == [40, 40]);
+    if (prefix.length) write(prefix ~ ".multi-pathfinder", multi.values);
 }
 
 private void checkLaplaceHessian(ref Model model)
