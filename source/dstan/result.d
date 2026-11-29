@@ -1,7 +1,7 @@
 /// Shape and storage of inference results in TinyStan's native order.
 module dstan.result;
 
-private size_t findColumn(immutable(string)[] names, string name) @safe
+private size_t findColumn(scope immutable(string)[] names, scope string name) @safe
 {
     import std.algorithm.searching : countUntil;
     auto index = names.countUntil(name);
@@ -34,7 +34,7 @@ struct OptimizationResult
     Returns: The value in the first matching column of the optimizer row.
     Throws: Exception if the name is absent or the row and names have different lengths.
     */
-    double opIndex(string name) const @safe
+    double opIndex(scope string name) const scope @safe
     {
         if (names.length != values.length) throw new Exception("Optimizer row width differs from its names");
         return values[findColumn(names, name)];
@@ -104,7 +104,7 @@ struct AdaptationResult
     double[] inverseMetric; /// One block per chain, in initialInverseMetric layout. Empty for the unit metric.
 }
 
-/// Sampling results own their flat D storage and copied column metadata.
+/// Inference draws over contiguous D storage with flattened column names.
 struct Draws
 {
     private double[] storage;
@@ -112,17 +112,9 @@ struct Draws
     private size_t[3] dimensions;
     private size_t warmupRows;
 
-    /**
-    Construct a result over existing D storage. The default-initialized result is empty.
-    Params:
-        values = Contiguous doubles in chain, saved row, column order. The result shares this storage.
-        names = Immutable flattened names in output order, including diagnostic columns.
-        shape = Number of chains, saved rows per chain and columns. Their product must equal values.length.
-        savedWarmup = Number of leading warmup rows in each chain, zero by default.
-    Returns: A Draws with the supplied layout and writable numerical elements.
-    Throws: Exception for overflowing dimensions, mismatched names or storage, or excess warmup.
-    */
-    this(double[] values, immutable(string)[] names, size_t[3] shape, size_t savedWarmup = 0) @safe
+    // The public overloads give literals and null the element type of the requested result.
+    private this(size_t[3] shape, size_t savedWarmup, return scope immutable(string)[] names,
+                 return scope inout(double)[] values) inout @safe
     {
         import core.checkedint : mulu;
         bool overflow;
@@ -137,6 +129,23 @@ struct Draws
         dimensions = shape;
         warmupRows = savedWarmup;
     }
+
+    /**
+    Construct a result over existing D storage. The default-initialized result is empty.
+    Params:
+        values = Contiguous doubles in chain, saved row, column order. The result shares the
+            storage and preserves its element qualifiers. Keep supplied storage live while using its views.
+        names = Immutable flattened names in output order, including diagnostic columns. The result shares this slice.
+        shape = Number of chains, saved rows per chain and columns. Their product must equal values.length.
+        savedWarmup = Number of leading warmup rows in each chain, zero by default.
+    Returns: A Draws with the supplied layout. Mutable draws have writable numerical elements.
+    Throws: Exception for overflowing dimensions, mismatched names or storage, or excess warmup.
+    */
+    this(return scope double[] values, return scope immutable(string)[] names,
+         size_t[3] shape, size_t savedWarmup = 0) @safe
+    {
+        this(shape, savedWarmup, names, values);
+    }
     ///
     unittest
     {
@@ -144,6 +153,42 @@ struct Draws
         auto fit = Draws(buffer, ["theta"], [1, 2, 1], 1);
         fit.values[1] = 6.0;
         assert(buffer[1] == 6.0);
+    }
+    /// ditto
+    this(return scope const(double)[] values, return scope immutable(string)[] names,
+         size_t[3] shape, size_t savedWarmup = 0) const @safe
+    {
+        this(shape, savedWarmup, names, values);
+    }
+    /// ditto
+    this(return scope immutable(double)[] values, return scope immutable(string)[] names,
+         size_t[3] shape, size_t savedWarmup = 0) immutable @safe
+    {
+        this(shape, savedWarmup, names, values);
+    }
+    @safe unittest
+    {
+        double[4] buffer = [0, 1, 2, 3];
+        immutable string[2] names = ["lp__", "theta"];
+        auto fit = Draws(buffer[], names[], [1, 2, 2], 1);
+        assert(fit.names is names[] && fit.shape == [1, 2, 2] && fit.savedWarmup == 1);
+        assert(fit.chainValues(0) is buffer[] && fit.warmupValues(0) is buffer[0 .. 2]);
+        assert(fit.posteriorValues(0) is buffer[2 .. $]);
+        immutable char[5] key = "theta";
+        auto theta = fit.posteriorColumn(0, key[]);
+        theta.front = 4;
+        assert(fit[0, 1, "theta"] == 4 && buffer[3] == 4);
+
+        immutable double[] frozen = [1.0, 2.0];
+        immutable Draws readOnly = immutable Draws(frozen, ["theta"], [1, 2, 1]);
+        auto column = readOnly.posteriorColumn(0, "theta");
+        assert(readOnly.values is frozen && column.back == 2);
+        static assert(!__traits(compiles, column.front = 3.0));
+        auto literal = immutable Draws([3.0], ["theta"], [1, 1, 1]);
+        assert(literal[0, 0, "theta"] == 3.0);
+        const(double)[] readBuffer = buffer[];
+        auto borrowed = const Draws(readBuffer, names[], [1, 2, 2]);
+        assert(borrowed.values is readBuffer);
     }
     unittest
     {
@@ -164,11 +209,11 @@ struct Draws
     }
 
     /// Returns: A slice of all numerical elements in chain, saved row, column order.
-    @property inout(double)[] values() inout @safe pure nothrow @nogc { return storage; }
+    @property inout(double)[] values() inout return scope @safe pure nothrow @nogc { return storage; }
     /// Returns: Immutable diagnostic and flattened Stan output names in column order.
-    @property immutable(string)[] names() const @safe pure nothrow @nogc { return columnNames; }
+    @property immutable(string)[] names() const return scope @safe pure nothrow @nogc { return columnNames; }
     /// Returns: A read-only reference to the chain, saved-row and column counts in this result.
-    @property ref const(size_t[3]) shape() const return @safe pure nothrow @nogc { return dimensions; }
+    @property ref const(size_t[3]) shape() const scope return @safe pure nothrow @nogc { return dimensions; }
     unittest
     {
         static const(size_t)[] borrowShape(return ref const Draws fit) @safe { return fit.shape[]; }
@@ -176,7 +221,7 @@ struct Draws
         assert(borrowShape(fit).ptr == fit.shape.ptr);
     }
     /// Returns: The number of leading warmup rows saved in each chain.
-    @property size_t savedWarmup() const @safe pure nothrow @nogc { return warmupRows; }
+    @property size_t savedWarmup() const scope @safe pure nothrow @nogc { return warmupRows; }
 
     /**
     Params:
@@ -184,7 +229,7 @@ struct Draws
     Returns: The zero-based index of the first matching column.
     Throws: Exception if the name is absent.
     */
-    size_t columnIndex(string name) const @safe { return findColumn(columnNames, name); }
+    size_t columnIndex(scope string name) const scope @safe { return findColumn(columnNames, name); }
     ///
     unittest
     {
@@ -207,7 +252,7 @@ struct Draws
     Returns: The value at the requested indices.
     Throws: Exception for out-of-range indices.
     */
-    double opIndex(size_t chain, size_t draw, size_t column) const @safe
+    double opIndex(size_t chain, size_t draw, size_t column) const scope @safe
     {
         if (chain >= dimensions[0] || draw >= dimensions[1] || column >= dimensions[2])
             throw new Exception("Draw index outside result dimensions");
@@ -228,7 +273,7 @@ struct Draws
     Returns: The value at the requested row in the first matching column.
     Throws: Exception for an unknown name or out-of-range coordinates.
     */
-    double opIndex(size_t chain, size_t draw, string name) const @safe
+    double opIndex(size_t chain, size_t draw, scope string name) const scope @safe
     {
         return this[chain, draw, columnIndex(name)];
     }
@@ -246,7 +291,7 @@ struct Draws
         Writes through a mutable slice update the original result.
     Throws: Exception if the chain is out of range.
     */
-    inout(double)[] chainValues(size_t chain) inout @safe
+    inout(double)[] chainValues(size_t chain) inout return scope @safe
     {
         if (chain >= dimensions[0]) throw new Exception("Chain index outside result dimensions");
         const perChain = dimensions[1] * dimensions[2];
@@ -266,7 +311,7 @@ struct Draws
     Returns: A flat slice of this chain's saved warmup rows, empty when savedWarmup is zero.
     Throws: Exception if the chain is out of range.
     */
-    inout(double)[] warmupValues(size_t chain) inout @safe
+    inout(double)[] warmupValues(size_t chain) inout return scope @safe
     {
         return chainValues(chain)[0 .. warmupRows * dimensions[2]];
     }
@@ -283,7 +328,7 @@ struct Draws
     Returns: A flat slice of the chain's rows following saved warmup, empty if all rows are warmup.
     Throws: Exception if the chain is out of range.
     */
-    inout(double)[] posteriorValues(size_t chain) inout @safe
+    inout(double)[] posteriorValues(size_t chain) inout return scope @safe
     {
         return chainValues(chain)[warmupRows * dimensions[2] .. $];
     }
@@ -304,7 +349,7 @@ struct Draws
         yields writable elements. The range is empty when the chain has no posterior rows.
     Throws: Exception for an unknown name or out-of-range chain.
     */
-    auto posteriorColumn(this T)(size_t chain, string name) @safe
+    auto posteriorColumn(this T)(size_t chain, scope string name) return scope @safe
     {
         import std.range : stride;
         const column = columnIndex(name);
@@ -320,6 +365,16 @@ struct Draws
         assert(theta.length == 2 && theta[0] == 11 && theta[1] == 12);
         theta[0] = 42;
         assert(fit[0, 1, "theta"] == 42);
+    }
+    @safe unittest
+    {
+        static auto columnFromLocalResult() @safe
+        {
+            auto fit = Draws([0.0, 10, 1, 11], ["lp__", "theta"], [1, 2, 2]);
+            return fit.posteriorColumn(0, "theta");
+        }
+        auto theta = columnFromLocalResult();
+        assert(theta.front == 10 && theta.back == 11);
     }
     unittest
     {

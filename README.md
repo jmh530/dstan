@@ -172,6 +172,8 @@ double firstPosteriorTheta = theta[0];
 
 Construct a result over an existing D buffer with `Draws(values, names, shape, savedWarmup)`. Construction checks the dimensions, name count and warmup boundary. The four descriptors are read-only. To replace a descriptor, assign a newly constructed `Draws`. Element writes such as `fit.values[i] = x` still update the shared storage.
 
+When migrating a brace initializer, pass its fields to the constructor in the same order. For immutable draws, qualify the constructor too, for example `auto fit = immutable Draws([1.0], ["theta"], [1, 1, 1]);`. Draws constructed over local arrays and their views may be used for the lifetime of those arrays.
+
 ## Viewing draws with Mir
 
 The [Mir example](examples/mir-draws/source/columns.d) uses `fit.values.sliced(fit.shape)` to view the existing array as chains, saved draws and columns. Selecting one chain and a named column from `fit.savedWarmup` onward gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. Only the example depends on mir-algorithm.

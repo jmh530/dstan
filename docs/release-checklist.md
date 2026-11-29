@@ -63,4 +63,6 @@ Follow-up review identified a coverage gap in the Windows ABI job. Its probe now
 
 The maintainer approved read-only `Draws` descriptors with writable numerical elements. Construction checks the layout once. Exact flattened-name lookup, chain and warmup/posterior slices, and strided posterior columns share the existing D storage. Scalar named access also covers optimizer rows. The real-model regression checks the second chain's warmup boundary and a named matrix column's stride and write-through behavior after model closure.
 
+Both native Windows and Ubuntu/WSL passed core units with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC passed the TinyStan 0.3.3 ABI, real-model and optional Mir tests on both platforms. The Linux serial and parallel runs matched the same-library Python reference. Independent review identified constructor regressions for stack-backed and immutable draws. The corrected constructors passed DIP1000 caller checks on all three Windows compilers. DMD 2.114.0 rejected attempts to return views of local arrays or the shape of a local descriptor.
+
 Native D input encoding is next. Four planned milestones follow native results. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
