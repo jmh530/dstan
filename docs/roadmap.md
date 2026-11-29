@@ -1,5 +1,7 @@
 # Roadmap
 
+The [v0.1.0 checklist](release-checklist.md) tracks release gates, validation and the order of reviewable milestones.
+
 The first milestone covers compilation, dynamic loading, JSON model construction and NUTS across one or more chains into D-owned or caller-provided storage.
 
 1. Qualify macOS and additional D compiler versions. Test GDC's declaration-import options before claiming support. Compare headers and repeat ABI, layout, lifetime and statistical tests before adding a TinyStan release.
