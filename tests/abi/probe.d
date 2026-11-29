@@ -564,6 +564,31 @@ private void checkSampling(string[] paths)
     }
 }
 
+version (Windows)
+private void checkDependencyDirectory(string library, string runtime)
+{
+    import core.sys.windows.windows : GetModuleHandleW;
+    import std.exception : assertThrown;
+    import std.file : copy, mkdir, remove, rmdir, tempDir;
+    import std.path : buildPath, dirName;
+    import std.string : replace;
+    import std.utf : toUTF16z;
+    import std.uuid : randomUUID;
+
+    auto dir = buildPath(tempDir, "dstan-abi-" ~ randomUUID().toString);
+    mkdir(dir);
+    scope(exit) rmdir(dir);
+    auto isolated = buildPath(dir, "sampling.dll");
+    copy(library, isolated);
+    scope(exit) remove(isolated);
+
+    assertThrown(Model(isolated));
+    auto model = Model(isolated, "{}", 1, [runtime.dirName.replace(`\`, "/")]);
+    enforce(GetModuleHandleW(runtime.toUTF16z), "Expected the runtime from the explicit DLL directory");
+    model.close();
+    assertThrown(Model(isolated));
+}
+
 void main(string[] args)
 {
     version (Windows)
@@ -615,6 +640,8 @@ void main(string[] args)
     enforce(args.length == expectedArgs, "Pass the fixture library paths from the CI workflow");
     version (Windows)
     {
+        // Exercise directory registration before any model can pin tbb.dll in this process.
+        checkDependencyDirectory(args[3], args[4]);
         // A previously pinned DLL could mask a missing pin in a later call.
         foreach (command; ["--runtime-pathfinder", "--runtime-optimize", "--runtime-laplace"])
         {
