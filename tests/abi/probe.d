@@ -96,9 +96,13 @@ private void checkPathfinder(ref Model model)
     auto defaults = model.pathfinder();
     enforce(defaults.shape == [1, 1000, 6] && defaults.savedWarmup == 0);
     enforce(defaults.names == ["lp_approx__", "lp__", "path__", "adapt", "delta", "metric"]);
-    enforce(defaults.values[$-6 .. $] == [1, 999, 1, 1000, 5, 0]);
+    enforce(defaults.values[$-6 .. $] == [1, 999, 1, 0.001, 5, 0]);
     auto fit = model.pathfinder(2, 42, `{"adapt":1}`);
-    enforce(fit.values == [42, 0, 1, 2, 5, 1, 42, 1, 1, 2, 5, 1]);
+    enforce(fit.values == [42, 0, 1, 0.001, 5, 1, 42, 1, 1, 0.001, 5, 1]);
+    PathfinderOptions options;
+    options.draws = 1;
+    options.initialStepSize = 0.25;
+    enforce(model.pathfinder(options)[0, 0, 3] == 0.25, "Wrong single-path initial step size");
     assertThrown(model.pathfinder(0));
     assertThrown(model.pathfinder(1, 1, "inits.json"));
     assertThrown(model.pathfinder(1, 1, "{}\x1e{}"));
@@ -119,10 +123,12 @@ private void checkMultiPathfinder(ref Model model)
         enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder history size must be positive");
     }
     options.maxHistorySize = 9;
+    options.initialStepSize = 0.25;
     options.initialValues = [`{"x":1}`, `{"x":2}`];
     auto fit = model.pathfinder(options);
     enforce(fit.shape == [1, 52, 6] && fit.savedWarmup == 0);
     enforce(fit[0, 0, 4] == 9 && fit[0, 1, 4] == 9);
+    enforce(fit[0, 0, 5] == 0.25 && fit[0, 1, 5] == 0.25);
     foreach (i; 0 .. 26)
     {
         enforce(fit[0, i * 2, 2] == 2 && fit[0, i * 2 + 1, 2] == 1);
@@ -148,6 +154,28 @@ private void checkSampling(string[] paths)
     auto noParams = Model(paths[0], `{"free":0}`);
     import std.exception : collectExceptionMsg;
     enforce(collectExceptionMsg(noParams.pathfinder()) == "Unsupported Pathfinder parameter count");
+    OptimizeOptions step;
+    PathfinderOptions pathStep;
+    step.initialValues = `{"step":true}`;
+    foreach (invalid; [0.0, -1.0, double.nan, double.infinity, -double.infinity])
+    {
+        pathStep.initialStepSize = step.initialStepSize = invalid;
+        enum message = "Initial line-search step size must be finite and positive";
+        enforce(collectExceptionMsg(model.pathfinder(pathStep)) == message);
+        foreach (algorithm; [OptimizationAlgorithm.lbfgs, OptimizationAlgorithm.bfgs])
+        {
+            step.algorithm = algorithm;
+            enforce(collectExceptionMsg(model.optimize(step)) == message);
+        }
+        step.algorithm = OptimizationAlgorithm.newton;
+        enforce(model.optimize(step).values[1] == cast(int) OptimizationAlgorithm.newton);
+    }
+    step.initialStepSize = 0.25;
+    foreach (algorithm; [OptimizationAlgorithm.lbfgs, OptimizationAlgorithm.bfgs])
+    {
+        step.algorithm = algorithm;
+        enforce(model.optimize(step).values[4] == 0.25);
+    }
     auto mode = model.optimize();
     enforce(mode.names == ["lp__", "converged__", "adapt", "delta", "metric"]);
     enforce(mode.values == [0, cast(int) lbfgs, 1, 2000, 5], "Wrong C ABI optimizer defaults");

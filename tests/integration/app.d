@@ -316,6 +316,10 @@ private void checkOptimization(ref Model normal, ref Model structured)
     options.maxIterations = 1;
     auto limited = normal.optimize(options);
     assert(limited.values[1] == 40);
+    options.initialStepSize = 0.25;
+    auto changedStep = normal.optimize(options);
+    assert(changedStep.values[1] == 40 && abs(changedStep.values[2] - limited.values[2]) > 0.1);
+    if (prefix.length) write(prefix ~ ".opt-initial-step", changedStep.values);
     options.maxIterations = 0;
     assertThrown(normal.optimize(options));
     options.maxIterations = 2000;
@@ -387,6 +391,9 @@ private void checkPathfinder(ref Model model, ref Model correlated)
     auto shortHistory = correlated.pathfinder(options);
     assert(shortHistory.shape == [1, 80, 5]);
     if (prefix.length) write(prefix ~ ".pathfinder-history-one", shortHistory.values);
+    options.initialStepSize = 0.25;
+    auto changedStep = correlated.pathfinder(options);
+    if (prefix.length) write(prefix ~ ".pathfinder-initial-step", changedStep.values);
 }
 
 private void checkLaplaceHessian(ref Model model)
