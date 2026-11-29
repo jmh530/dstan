@@ -344,7 +344,7 @@ private void checkOptimization(ref Model normal, ref Model structured)
     assertThrown(structured.laplaceSample(generated));
 }
 
-private void checkPathfinder(ref Model model)
+private void checkPathfinder(ref Model model, ref Model correlated)
 {
     import std.file : write;
     import std.math : isFinite;
@@ -382,6 +382,11 @@ private void checkPathfinder(ref Model model)
     }
     assert(counts == [40, 40]);
     if (prefix.length) write(prefix ~ ".multi-pathfinder", multi.values);
+
+    options.maxHistorySize = 1;
+    auto shortHistory = correlated.pathfinder(options);
+    assert(shortHistory.shape == [1, 80, 5]);
+    if (prefix.length) write(prefix ~ ".pathfinder-history-one", shortHistory.values);
 }
 
 private void checkLaplaceHessian(ref Model model)
@@ -539,8 +544,8 @@ void main(string[] args)
     assertThrown(model.sampleInto(buf[1 .. $], options));
     checkChains(model, 1);
     checkOptimization(model, second);
-    checkPathfinder(second);
     auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
+    checkPathfinder(second, correlated);
     checkLaplaceHessian(correlated);
     checkOptimizerHistory(correlated);
     auto positive = Model(compileModel(buildPath(root, "lognormal.stan")), "{}", 1, dirs);

@@ -68,7 +68,7 @@ assert(fit.names == ["lp_approx__", "lp__", "path__", "theta"]);
 
 The defaults are 1,000 draws, seed one and a random start. The call requests one thread, calculates the target log density and returns the single path's draws without importance resampling. Each row contains the approximation log density, the target log density, path ID one and the flattened constrained model outputs. There are no warmup rows.
 
-For multiple paths, pass `PathfinderOptions`. Supply zero initial-value objects for random starts, one object shared by all paths, or one object per path.
+Use `PathfinderOptions` to configure one or more paths. Supply zero initial-value objects for random starts, one shared object, or one object per path. Set `options.maxHistorySize` to control how many L-BFGS inverse-Hessian updates each path retains. It defaults to five and must be positive.
 
 ```d
 PathfinderOptions options;

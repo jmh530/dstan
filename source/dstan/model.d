@@ -71,6 +71,7 @@ struct PathfinderOptions
     int draws = 1000;         /// Positive draw count per path.
     uint seed = 1;            /// Seed for Pathfinder and generated quantities.
     const(string)[] initialValues; /// Zero JSON objects, one shared object, or one per path.
+    int maxHistorySize = 5;   /// Positive maximum number of L-BFGS inverse-Hessian updates retained per path.
 }
 
 /// Algorithm used to find a mode of the selected log objective.
@@ -213,8 +214,9 @@ struct Model
     /**
     Run one or more Pathfinder approximations with target log densities and no resampling.
     Params:
-        options = Path count, draws per path, RNG seed and optional constrained initial values.
-            Defaults to one path, 1000 draws and seed one. Requests one thread.
+        options = Path count, draws per path, RNG seed, optional constrained initial values
+            and L-BFGS history size per path. Defaults to one path, 1000 draws, seed one
+            and a history of five updates. Requests one thread.
     Returns: D-owned Draws of shape [1, paths * draws, columns] with zero warmup.
         Rows retain TinyStan's write order. Column path__ identifies the one-based path.
     Throws: Exception for a closed model, invalid settings, overflow or unexpected per-path
@@ -228,6 +230,7 @@ struct Model
         const draws = options.draws;
         if (draws <= 0) throw new Exception("Pathfinder draw count must be positive");
         if (options.paths <= 0) throw new Exception("Pathfinder path count must be positive");
+        if (options.maxHistorySize <= 0) throw new Exception("Pathfinder history size must be positive");
         if (options.initialValues.length > 1 && options.initialValues.length != options.paths)
             throw new Exception("Supply zero, one shared, or one initial-value object per Pathfinder path");
         auto inits = encodeInitialValues(options.initialValues, lib.separator);
@@ -284,7 +287,7 @@ struct Model
             version (Windows)
                 if (options.paths > 1) lib.retainSamplingRuntime();
             status = lib.pathfinder(handle, options.paths, buffers.inits, options.seed, 1, 2.0, options.draws,
-                5, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
+                options.maxHistorySize, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
                 true, false, 0, 1, buffers.output, storage.length, &error);
         }
         if (status || error) fail(error, "TinyStan Pathfinder failed");
