@@ -27,6 +27,14 @@ if mode == "serial":
     for reference, observed in zip((theta.mean(), theta.std(ddof=1)), match.groups()):
         assert math.isclose(reference, float(observed), abs_tol=1e-10)
 
+    schedule = model.sample(
+        {"mu": 2.5}, num_chains=2, id=7, seed=321, num_warmup=180, num_samples=12,
+        save_warmup=True, num_threads=1, gamma=0.08, kappa=0.65, t0=6,
+        init_buffer=20, term_buffer=35, window=15,
+    )
+    draws = np.fromfile(prefix + ".nuts-schedule").reshape(2, 192, 8)
+    np.testing.assert_allclose(draws, schedule.data, rtol=1e-10, atol=1e-10)
+
     lognormal = tinystan.Model(str(Path(library).with_name("lognormal_model.so")))
     for adjust, suffix in [(False, ".opt-lognormal"), (True, ".opt-lognormal-adjusted")]:
         reference = lognormal.optimize({}, init={"theta": 2}, seed=1, num_threads=1, jacobian=adjust)

@@ -20,7 +20,7 @@ struct SampleOptions
     uint seed = 1;       /// Sampling RNG seed. Chain IDs start at one.
     int warmup = 1000;   /// Warmup iterations per chain, including when adaptation is disabled.
     int draws = 1000;    /// Post-warmup draws per chain.
-    int chains = 1;      /// Number of chains in a single TinyStan call. Must be positive.
+    int chains = 1;      /// Positive number of chains in a single TinyStan call.
     int threads = 1;     /// Requested Stan thread-pool size. Set on first use; -1 requests available cores.
     bool saveWarmup = false;  /// Keep warmup rows at the beginning of each chain.
 
@@ -50,6 +50,46 @@ struct SampleOptions
     /// metric, where p is Model.numFreeParams. Entries must be finite. Keep the slice
     /// readable and unchanged until sampling returns. Unit metrics require empty input.
     const(double)[] initialInverseMetric;
+
+    uint firstChainId = 1;    /// First RNG chain ID. IDs must fit in the positive uint range.
+    double adaptGamma = 0.05; /// Dual-averaging regularization scale. Finite and positive during adaptation.
+    double adaptKappa = 0.75; /// Dual-averaging relaxation exponent. Finite and positive during adaptation.
+    double adaptT0 = 10;      /// Dual-averaging iteration offset. Finite and positive during adaptation.
+    uint initBuffer = 75;     /// Initial fast adaptation iterations for diagonal and dense metrics.
+    uint termBuffer = 50;     /// Final fast adaptation iterations for diagonal and dense metrics.
+    uint window = 25;         /// Initial slow adaptation interval width for diagonal and dense metrics.
+    int refresh = 0;          /// Progress interval in iterations. Zero disables progress output.
+
+    private void checkAdaptation() const @safe
+    {
+        import std.math : isFinite;
+        if (!(adaptDelta > 0 && adaptDelta < 1))
+            throw new Exception("Target acceptance probability must be in (0, 1)");
+        if (!isFinite(adaptGamma) || adaptGamma <= 0 ||
+            !isFinite(adaptKappa) || adaptKappa <= 0 || !isFinite(adaptT0) || adaptT0 <= 0)
+            throw new Exception("Adaptation gamma, kappa and t0 must be finite and positive");
+        if (metric == Metric.unit || warmup < 20) return;
+
+        // Stan 2.39.0 compares this unsigned sum before choosing its short-warmup fallback.
+        const total = ulong(initBuffer) + termBuffer + window;
+        if (total > uint.max) throw new Exception("Adaptation intervals exceed TinyStan unsigned-int limits");
+        if (total > warmup || window == 0) return;
+
+        // windowed_adaptation doubles the width and looks ahead two more new
+        // widths before stretching the final window. Its intermediates are uint.
+        const last = ulong(warmup) - termBuffer - 1;
+        ulong width = window;
+        ulong end = initBuffer + width - 1;
+        while (end < last)
+        {
+            width *= 2;
+            end += width;
+            if (end == last) break;
+            const lookahead = end + 2 * width;
+            if (lookahead > uint.max) throw new Exception("Adaptation window growth exceeds TinyStan unsigned-int limits");
+            if (lookahead > last) break;
+        }
+    }
 
     private int savedWarmup() const @safe pure nothrow @nogc
     {
@@ -489,9 +529,10 @@ struct Model
             throw new Exception("Maximum NUTS tree depth must be between 1 and 31 inclusive");
         if (!isFinite(options.stepSize) || options.stepSize <= 0)
             throw new Exception("Initial step size must be finite and positive");
-        // Stan 2.39.0's step-size adaptation setter silently ignores both endpoints.
-        if (options.adapt && !(options.adaptDelta > 0 && options.adaptDelta < 1))
-            throw new Exception("Target acceptance probability must be in (0, 1)");
+        if (options.adapt) options.checkAdaptation();
+        if (!options.firstChainId || (options.chains > 0 && options.chains - 1 > uint.max - options.firstChainId))
+            throw new Exception("Chain IDs must fit in the positive unsigned-int range");
+        if (options.refresh < 0) throw new Exception("Progress refresh interval must be nonnegative");
         // Stan 2.39.0 silently ignores 1.0. Revisit the exclusive upper bound
         // when updating Stan: https://github.com/stan-dev/stan/issues/3462
         if (!(options.stepSizeJitter >= 0 && options.stepSizeJitter < 1))
@@ -522,11 +563,10 @@ struct Model
         numFreeParams squared entries in column-major order. Unit metrics return an empty slice.
         Tuning values are available whether or not warmup draws are saved.
     Throws: Exception for a closed model, invalid settings, size overflow, inference failure,
-        or a chain that did not return a valid final step size.
+        or a chain that did not return its final inverse metric or a valid final step size.
     */
     AdaptationResult sampleWithAdaptation(SampleOptions options = SampleOptions.init) @safe
     {
-        import std.math : isFinite;
         if (!options.adapt) throw new Exception("Adaptation results require adaptation to be enabled");
         const count = requiredCount(options);
         const metricSize = metricCount(options);
@@ -535,12 +575,39 @@ struct Model
         double[] inverseMetric;
         if (metricSize) inverseMetric = new double[metricSize];
         auto draws = sampleAllocated(options, count, stepSizes, inverseMetric);
-        // Stan can return early during step-size initialization without writing the
-        // structured state. An unwritten D double retains its NaN initializer.
-        foreach (step; stepSizes)
-            if (!isFinite(step) || step <= 0)
-                throw new Exception("Stan did not return a valid final step size for every chain");
         return AdaptationResult(draws, stepSizes, inverseMetric);
+    }
+
+    /**
+    Save NUTS draws and final adaptation state in caller-provided storage.
+    Params:
+        output = Writable buffer for at least requiredCount(options) doubles in chain, draw,
+            column order. Each chain's saved warmup, when requested, precedes its posterior rows.
+        stepSizes = Writable buffer for at least options.chains final nominal step sizes, in chain order.
+        inverseMetric = Writable buffer for the final inverse metric in chain order. Each diagonal
+            block has numFreeParams entries and each dense block has numFreeParams squared entries
+            in column-major order. The unit metric writes no entries and accepts an empty buffer.
+        options = NUTS settings, defaulting to SampleOptions.init. Adaptation must be enabled.
+    Precondition: The written prefixes must be aligned, mutually disjoint, disjoint from
+        initialInverseMetric, and exclusively available until the call returns.
+    Returns: Number of doubles written to output. Only the required prefixes are used.
+    Throws: Exception for a closed model, invalid settings, insufficient or overlapping storage,
+        misalignment, overflow, incomplete draws or missing adaptation state. StanException on
+        upstream failure. An unsuccessful sampling call can leave partially written outputs.
+    */
+    size_t sampleWithAdaptationInto(scope double[] output, scope double[] stepSizes,
+                                    scope double[] inverseMetric, SampleOptions options = SampleOptions.init) @safe
+    {
+        import std.array : overlap;
+        if (!options.adapt) throw new Exception("Adaptation results require adaptation to be enabled");
+        const count = requiredCount(options);
+        auto draws = outputPrefix(output, count, options.initialInverseMetric);
+        auto steps = outputPrefix(stepSizes, options.chains, options.initialInverseMetric);
+        auto metric = outputPrefix(inverseMetric, metricCount(options), options.initialInverseMetric);
+        if (overlap(draws, steps).length || overlap(draws, metric).length || overlap(steps, metric).length)
+            throw new Exception("NUTS output buffers overlap");
+        runSampler(draws, options, steps, metric);
+        return count;
     }
 
     private Draws sampleAllocated(SampleOptions options, size_t count, scope double[] stepSizes,
@@ -566,23 +633,28 @@ struct Model
     size_t sampleInto(scope double[] output, SampleOptions options = SampleOptions.init) @safe
     {
         auto count = requiredCount(options);
-        if (output.length < count) throw new Exception("Insufficient output buffer capacity");
-        if ((cast(size_t) output.ptr) % double.alignof)
-            throw new Exception("Misaligned output buffer");
-        auto draws = output[0 .. count];
-        if (options.initialInverseMetric.length)
-        {
-            import std.array : overlap;
-            if (overlap(draws, options.initialInverseMetric).length)
-                throw new Exception("Initial inverse metric overlaps the draw buffer");
-        }
+        auto draws = outputPrefix(output, count, options.initialInverseMetric);
         runSampler(draws, options, null, null);
         return count;
     }
 
-    // Draw capacity is checked. Any adaptation outputs are disjoint fresh allocations
-    // sized for all chains and never exposed until success. The pinned library joins its workers and releases its writers
-    // before returning. Loading a trusted model library is an @system operation.
+    private static double[] outputPrefix(return scope double[] buffer, size_t count,
+                                         scope const(double)[] initialMetric) @safe
+    {
+        import std.array : overlap;
+        if (!count) return null; // TinyStan selects outputs by pointer presence.
+        if (buffer.length < count) throw new Exception("Insufficient output buffer capacity");
+        if ((cast(size_t) buffer.ptr) % double.alignof)
+            throw new Exception("Misaligned output buffer");
+        auto prefix = buffer[0 .. count];
+        if (overlap(prefix, initialMetric).length)
+            throw new Exception("Initial inverse metric overlaps a NUTS output buffer");
+        return prefix;
+    }
+
+    // Each output is a checked, aligned prefix, disjoint from the metric input
+    // and other outputs. Fresh D arrays or the caller own the storage; the pinned
+    // library joins its workers and releases its writers before returning.
     private void runSampler(scope double[] output, SampleOptions options, scope double[] stepSizes,
                             scope double[] inverseMetric) @trusted
     {
@@ -618,6 +690,7 @@ struct Model
         // divergent__ is always zero or one. Mark its slot in the final row
         // even in reused caller storage, where old draws may look valid.
         const lastDivergent = chainWidth - columns.length + 5;
+        const metricWidth = inverseMetric.length / options.chains;
         synchronized (typeid(Model))
         {
             version (Windows)
@@ -625,11 +698,17 @@ struct Model
                     lib.retainSamplingRuntime();
             foreach (chain; 0 .. options.chains)
                 output[chain * chainWidth + lastDivergent] = double.nan;
-            status = lib.sample(handle, options.chains, buffers.inits, options.seed, 1, options.initRadius,
+            // The synchronous structured writer copies a whole metric block per
+            // chain. Mark its final element so old caller data cannot mask a missing block.
+            stepSizes[] = double.nan;
+            if (metricWidth)
+                foreach (chain; 0 .. options.chains)
+                    inverseMetric[(chain + size_t(1)) * metricWidth - 1] = double.nan;
+            status = lib.sample(handle, options.chains, buffers.inits, options.seed, options.firstChainId, options.initRadius,
                 options.warmup, options.draws, cast(TinyStanMetric) options.metric, buffers.metric,
-                options.adapt, options.adaptDelta, 0.05,
-                0.75, 10, 75, 50, 25, options.saveWarmup, options.stepSize, options.stepSizeJitter,
-                options.maxTreeDepth, 0, options.threads,
+                options.adapt, options.adaptDelta, options.adaptGamma, options.adaptKappa, options.adaptT0,
+                options.initBuffer, options.termBuffer, options.window, options.saveWarmup, options.stepSize, options.stepSizeJitter,
+                options.maxTreeDepth, options.refresh, options.threads,
                 buffers.output, output.length, buffers.stepSizes, buffers.inverseMetric, &error);
         }
         if (status || error) fail(error, "TinyStan sampling failed");
@@ -637,6 +716,13 @@ struct Model
         foreach (chain; 0 .. options.chains)
             if (isNaN(output[chain * chainWidth + lastDivergent]))
                 throw new Exception("Stan did not write all requested draws for every chain");
+        foreach (step; stepSizes)
+            if (!isFinite(step) || step <= 0)
+                throw new Exception("Stan did not return a valid final step size for every chain");
+        if (metricWidth)
+            foreach (chain; 0 .. options.chains)
+                if (!isFinite(inverseMetric[(chain + size_t(1)) * metricWidth - 1]))
+                    throw new Exception("Stan did not return a final inverse metric for every chain");
     }
 
     private void fail(TinyStanError* error, string fallback)

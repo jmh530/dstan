@@ -36,6 +36,8 @@ Each milestone needs a focused commit, relevant executed tests and a separate di
 
 **Milestone 1 status.** Implemented and independently reviewed on the local branch. Core units, C ABI and real-model integration passed with LDC 1.43.0 on native Windows and Ubuntu/WSL. The Linux serial and parallel numerical reference comparisons and one- and two-worker SIGINT recovery passed. The Windows baseline passed the four Ctrl+C/Ctrl+Break cases. Review identified a first-chain fixture echo that could mask a skipped one-draw chain; the corrected fixture covers one and two saved draws with both allocated and prefilled caller storage. Next milestone is NUTS configuration after maintainer review.
 
+**Milestone 2 status.** Implemented the starting chain ID, dual-averaging and window settings, refresh interval, and caller-provided NUTS adaptation buffers. The Linux ABI probe and same-binary Python comparisons passed, including nondefault chains 7 and 8. The next milestone covers optimization and Laplace configuration.
+
 ## Maintainer gates
 
 - Choose the license for original DStan code and approve package author/copyright metadata. Preserve the upstream BSD-3-Clause notice for the C headers.

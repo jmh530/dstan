@@ -162,6 +162,11 @@ TINYSTAN_PUBLIC int tinystan_sample(
     for (size_t chain = skip_first ? 1 : 0; chain < num_chains; ++chain)
         out[(chain + 1) * per_chain - 10 + 5] = 0; /* Final divergent__ for this chain. */
     if (skip_first) return 0; /* No first-chain rows, including the option echoes below. */
+    if (inits && !strcmp(inits, "{\"settings\":true}")) {
+        double settings[] = {chain_id, gamma, kappa, t0, init_buffer, term_buffer, window, refresh};
+        memcpy(out, settings, sizeof(settings));
+        return 0;
+    }
     out[9] = metric_choice;
     out[7] = adapt;
     out[8] = delta;
