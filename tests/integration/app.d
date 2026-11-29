@@ -179,6 +179,42 @@ private void checkChains(ref Model model, int threads)
     }
 }
 
+private void checkNutsSchedule(ref Model model)
+{
+    import std.file : write;
+
+    SampleOptions options;
+    options.seed = 321;
+    options.chains = 2;
+    options.firstChainId = 7;
+    options.warmup = 180;
+    options.draws = 12;
+    options.saveWarmup = true;
+    options.adaptGamma = 0.08;
+    options.adaptKappa = 0.65;
+    options.adaptT0 = 6;
+    options.initBuffer = 20;
+    options.termBuffer = 35;
+    options.window = 15;
+    options.refresh = 1000;
+    auto fit = model.sample(options);
+    assert(fit.shape == [2, 192, 8] && fit.savedWarmup == 180);
+    auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
+    if (prefix.length) write(prefix ~ ".nuts-schedule", fit.values);
+
+    // Each chain uses the same RNG stream when run alone with its own ID.
+    auto single = options;
+    single.chains = 1;
+    single.refresh = 0;
+    const stride = fit.shape[1] * fit.shape[2];
+    foreach (chain; 0 .. options.chains)
+    {
+        single.firstChainId = options.firstChainId + chain;
+        auto alone = model.sample(single);
+        assert(alone.values == fit.values[chain * stride .. (chain + 1) * stride]);
+    }
+}
+
 private void checkMetrics(ref Model model)
 {
     import std.conv : to;
@@ -244,6 +280,43 @@ private void checkMetrics(ref Model model)
     assertThrown(model.sampleInto(storage, options));
 }
 
+private void checkAdaptationInto(ref Model model, SampleOptions options, ref AdaptationResult fit)
+{
+    import std.exception : collectExceptionMsg;
+    const count = model.requiredCount(options);
+    auto draws = new double[count + 1];
+    auto steps = new double[options.chains + 1];
+    auto metric = new double[fit.inverseMetric.length + 1];
+    draws[] = 0.0;
+    steps[] = 1.0;
+    draws[$-1] = steps[$-1] = metric[$-1] = -123;
+    assert(model.sampleWithAdaptationInto(draws, steps, metric, options) == count);
+    assert(draws[0 .. $-1] == fit.draws.values && draws[$-1] == -123);
+    assert(steps[0 .. $-1] == fit.stepSizes && steps[$-1] == -123);
+    assert(metric[0 .. $-1] == fit.inverseMetric && metric[$-1] == -123);
+
+    if (options.metric != Metric.dense) return;
+    assertThrown(model.sampleWithAdaptationInto(draws[0 .. count - 1], steps, metric, options));
+    assertThrown(model.sampleWithAdaptationInto(draws, steps[0 .. $-2], metric, options));
+    assertThrown(model.sampleWithAdaptationInto(draws, steps, metric[0 .. $-2], options));
+    assertThrown(model.sampleWithAdaptationInto(draws, draws[1 .. $], metric, options));
+    assertThrown(model.sampleWithAdaptationInto(draws, steps, draws[1 .. $], options));
+    assertThrown(model.sampleWithAdaptationInto(draws, metric[1 .. $], metric, options));
+    options.initialInverseMetric = metric[0 .. $-1];
+    assertThrown(model.sampleWithAdaptationInto(draws, steps, metric, options));
+    assertThrown(model.sampleWithAdaptationInto(draws, metric, new double[metric.length], options));
+    options.initialInverseMetric = null;
+    // Supply a slice with valid byte extent but a deliberately unaligned start.
+    auto bytes = new double[metric.length + 1];
+    auto unaligned = cast(double[]) (cast(ubyte[]) bytes)[1 .. 1 + metric.length * double.sizeof];
+    assert(collectExceptionMsg(model.sampleWithAdaptationInto(draws, unaligned, metric, options)) ==
+        "Misaligned output buffer");
+    assert(collectExceptionMsg(model.sampleWithAdaptationInto(draws, steps, unaligned, options)) ==
+        "Misaligned output buffer");
+    options.adapt = false;
+    assertThrown(model.sampleWithAdaptationInto(draws, steps, metric, options));
+}
+
 private void checkAdaptationResults(ref Model model)
 {
     import std.conv : to;
@@ -258,6 +331,7 @@ private void checkAdaptationResults(ref Model model)
     {
         options.metric = metric;
         auto fit = model.sampleWithAdaptation(options);
+        checkAdaptationInto(model, options, fit);
         assert(fit.draws.savedWarmup == 0 && fit.draws.shape == [2, 20, model.names.length]);
         assert(fit.draws.values == model.sample(options).values);
         assert(fit.stepSizes.length == options.chains);
@@ -550,6 +624,7 @@ void main(string[] args)
     assert(storage[0] == -123 && storage[$-1] == -123);
     assertThrown(model.sampleInto(buf[1 .. $], options));
     checkChains(model, 1);
+    checkNutsSchedule(model);
     checkOptimization(model, second);
     auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
     checkPathfinder(second, correlated);

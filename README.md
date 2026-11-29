@@ -17,7 +17,9 @@ assert(fit.names[7] == "theta");
 double firstTheta = fit[0, 0, 7];
 ```
 
-Chains and threads both default to one. Chain IDs start at one. Set the desired thread count on the first inference call using a model library. Optimization requests one thread. TinyStan 0.3.3 initializes a persistent Stan thread pool, so a later request can leave the original limit in effect. Use a fresh process when you need a different limit. A threaded build accepts a positive count or `-1` for the available cores.
+Chains and threads both default to one. Chain IDs start at `settings.firstChainId` (default one) and increase by one. With the same seed and initialization, giving a standalone chain its original ID reproduces its RNG stream. The last ID must fit in a positive 32-bit unsigned integer. Set `settings.refresh` to a positive iteration interval for Stan progress messages. Zero keeps progress output off. A negative value enables TinyStan's informational and warning messages while suppressing iteration reports.
+
+Set the desired thread count on the first inference call using a model library. Optimization requests one thread. TinyStan 0.3.3 initializes a persistent Stan thread pool, so a later request can leave the original limit in effect. Use a fresh process when you need a different limit. A threaded build accepts a positive count or `-1` for the available cores.
 
 Set `settings.saveWarmup = true` to include warmup draws. Within each chain, `fit.savedWarmup` is the index of the first posterior row. With 1,000 warmup iterations and the settings above, the shape is `[2, 5000, 8]` and posterior rows start at index 1,000.
 
@@ -38,6 +40,10 @@ The initial inverse mass matrix defaults to identity. To supply your own, set `s
 
 Set `settings.adaptDelta` to choose the target average acceptance probability (default `0.8`, strictly between zero and one). Set `settings.adapt = false` to keep the configured nominal step size and initial metric fixed. Warmup and `saveWarmup` still apply, and Stan ignores `adaptDelta` in this mode.
 
+During adaptation, `adaptGamma` (regularization scale, default `0.05`), `adaptKappa` (relaxation exponent, `0.75`) and `adaptT0` (iteration offset, `10.0`) must be finite and positive. With adaptation disabled, Stan ignores these settings and the metric schedule.
+
+For diagonal or dense adaptation, `initBuffer`, `window` and `termBuffer` specify the initial fast interval, first slow interval and terminal fast interval in warmup iterations. Defaults are 75, 25 and 50. Stan skips metric estimation for fewer than 20 warmup iterations. For an explicit metric schedule, use a positive window and fit all three intervals within warmup. With an oversized schedule, Stan 2.39.0 can leave the metric at its initial value even though it logs a schedule adjustment. Unit metrics ignore these intervals.
+
 Use `sampleWithAdaptation` to keep the final tuning values alongside the draws. It requires adaptation to be enabled and works with warmup draws discarded. For example, to reuse just the learned metric on the same model with the same chain count:
 
 ```d
@@ -49,6 +55,8 @@ auto fixed = model.sample(settings);
 ```
 
 `fit.draws` has the usual chain, draw, and column layout. `fit.stepSizes` holds one final nominal step size per chain. `fit.inverseMetric` uses the same per-chain layout as `initialInverseMetric` and is empty for the unit metric.
+
+To reuse all three output buffers, call `model.sampleWithAdaptationInto(draws, stepSizes, inverseMetric, settings)`. Provide space for `model.requiredCount(settings)` draw values, one step size per chain, and one metric block per chain. Pass `null` for the unit metric. The method returns the number of draw values written. The written prefixes must be aligned, mutually disjoint and disjoint from the initial metric. Only these prefixes are written. A failed call can leave partial output.
 
 Set `settings.stepSizeJitter` to vary the step size between trajectories. The default is `0.0` (disabled). For example, `0.25` allows up to 25% variation above or below the current nominal step size. DStan accepts finite values in `[0, 1)` because the Stan 2.39.0 sampler bundled with TinyStan 0.3.3 silently ignores exactly `1.0`. [Stan issue #3462](https://github.com/stan-dev/stan/issues/3462) tracks the intended upper bound.
 

@@ -34,7 +34,9 @@ The local baseline passed on Ubuntu/WSL x86-64 and native Windows x64 with LDC 1
 
 Each milestone needs a focused commit, relevant executed tests and a separate diff review. Update this checklist with the outcome. macOS, GDC, public Mir adapters, automated installation, comprehensive posterior diagnostics and PSIS are optional for this release.
 
-**Milestone 1 status.** Implemented and independently reviewed on the local branch. Core units, C ABI and real-model integration passed with LDC 1.43.0 on native Windows and Ubuntu/WSL. The Linux serial and parallel numerical reference comparisons and one- and two-worker SIGINT recovery passed. The Windows baseline passed the four Ctrl+C/Ctrl+Break cases. Review identified a first-chain fixture echo that could mask a skipped one-draw chain; the corrected fixture covers one and two saved draws with both allocated and prefilled caller storage. Next milestone is NUTS configuration after maintainer review.
+**Milestone 1 status.** Merged in [PR #27](https://github.com/jmh530/dstan/pull/27) after independent review. Core units, C ABI and real-model integration passed with LDC 1.43.0 on native Windows and Ubuntu/WSL. The Linux serial and parallel numerical reference comparisons and one- and two-worker SIGINT recovery passed. The Windows baseline passed the four Ctrl+C/Ctrl+Break cases. Review identified a first-chain fixture echo that could mask a skipped one-draw chain; the corrected fixture covers one and two saved draws with both allocated and prefilled caller storage.
+
+**Milestone 2 status.** Implemented the starting chain ID, dual-averaging and window settings, refresh interval, and caller-provided NUTS adaptation buffers. Unit, ABI and real-model checks passed on Ubuntu/WSL and native Windows x64 with LDC 1.43.0. The Linux same-binary Python comparisons covered chains 7 and 8. One- and two-worker SIGINT recovery passed on Linux. Independent review corrected the chain-ID documentation and retained the native negative-refresh logging behavior, checked by the final ABI probes on both platforms. The next milestone covers optimization and Laplace configuration.
 
 ## Maintainer gates
 

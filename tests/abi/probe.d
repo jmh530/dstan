@@ -147,9 +147,63 @@ private void checkMultiPathfinder(ref Model model)
     enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder draw buffer exceeds supported dimensions");
 }
 
+private void checkNutsSettings(ref Model model)
+{
+    import std.exception : assertThrown;
+    SampleOptions s;
+    s.initialValues = [`{"settings":true}`];
+    s.draws = 2;
+    enforce(model.sample(s).values[0 .. 8] == [1, 0.05, 0.75, 10, 75, 50, 25, 0]);
+    s.firstChainId = uint.max;
+    s.adaptGamma = 0.11;
+    s.adaptKappa = 1.25;
+    s.adaptT0 = 3.5;
+    s.initBuffer = 0;
+    s.termBuffer = 9;
+    s.window = 7;
+    s.refresh = 42;
+    enforce(model.sample(s).values[0 .. 8] == [double(uint.max), 0.11, 1.25, 3.5, 0, 9, 7, 42]);
+    s.chains = 2;
+    assertThrown(model.requiredCount(s));
+    s.firstChainId--;
+    enforce(model.requiredCount(s) == 40);
+    s.firstChainId = 0;
+    assertThrown(model.requiredCount(s));
+    s.firstChainId = 1;
+    s.refresh = -1;
+    enforce(model.sample(s)[0, 0, 7] == -1);
+    s.refresh = 0;
+    foreach (invalid; [0.0, -1.0, double.nan, double.infinity])
+    {
+        auto gamma = s, kappa = s, t0 = s;
+        gamma.adaptGamma = kappa.adaptKappa = t0.adaptT0 = invalid;
+        assertThrown(model.requiredCount(gamma));
+        assertThrown(model.requiredCount(kappa));
+        assertThrown(model.requiredCount(t0));
+    }
+    s.initBuffer = uint.max;
+    assertThrown(model.requiredCount(s));
+    s.metric = Metric.unit;
+    enforce(model.requiredCount(s) == 40);
+    s.metric = Metric.diagonal;
+    s.warmup = 19;
+    enforce(model.requiredCount(s) == 40);
+    s.warmup = 1_000_000_001;
+    s.initBuffer = s.termBuffer = 0;
+    s.window = 1_000_000_000;
+    assertThrown(model.requiredCount(s)); // Native window-growth lookahead wraps.
+    s.window = 0;
+    enforce(model.requiredCount(s) == 40);
+    s.adapt = false;
+    s.initBuffer = s.termBuffer = s.window = uint.max;
+    s.adaptGamma = s.adaptKappa = s.adaptT0 = double.nan;
+    enforce(model.requiredCount(s) == 40);
+}
+
 private void checkSampling(string[] paths)
 {
     auto model = Model(paths[0]);
+    checkNutsSettings(model);
     checkPathfinder(model);
     auto noParams = Model(paths[0], `{"free":0}`);
     import std.exception : collectExceptionMsg;
@@ -282,6 +336,16 @@ private void checkSampling(string[] paths)
     enforce(collectExceptionMsg(model.sampleWithAdaptation(missingState)) ==
         "Stan did not return a valid final step size for every chain",
         "Expected the unwritten second-chain step size to be rejected");
+    auto output = new double[model.requiredCount(missingState)];
+    double[] steps = [1.0, 1.0];
+    enforce(collectExceptionMsg(model.sampleWithAdaptationInto(output, steps, null, missingState)) ==
+        "Stan did not return a valid final step size for every chain");
+    auto missingMetric = Model(paths[0], `{"hessian":true}`);
+    missingState.metric = Metric.diagonal;
+    missingState.chains = 1;
+    double[] metricBuffer = [1.0, 1.0];
+    enforce(collectExceptionMsg(missingMetric.sampleWithAdaptationInto(output, steps, metricBuffer, missingState)) ==
+        "Stan did not return a final inverse metric for every chain");
     auto oversized = Model(paths[0], `{"oversized":true}`);
     auto wide = Model(paths[0], `{"free":2147483648}`);
     foreach (metric; [Metric.unit, Metric.diagonal, Metric.dense])
