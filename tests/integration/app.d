@@ -344,6 +344,25 @@ private void checkOptimization(ref Model normal, ref Model structured)
     assertThrown(structured.laplaceSample(generated));
 }
 
+private void checkPathfinder(ref Model model)
+{
+    import std.file : write;
+    import std.math : isFinite;
+    auto fit = model.pathfinder(100, 321, `{"x":[2,-1]}`);
+    assertThrown!StanException(model.pathfinder(1, 321, "{broken}"));
+    assert(fit.shape == [1, 100, model.names.length - 4] && fit.savedWarmup == 0);
+    assert(fit.names[0 .. 3] == ["lp_approx__", "lp__", "path__"]);
+    assert(fit.names[3 .. $] == model.names[7 .. $]);
+    foreach (i; 0 .. fit.shape[1])
+    {
+        assert(isFinite(fit[0, i, 0]) && isFinite(fit[0, i, 1]) && fit[0, i, 2] == 1);
+        assert(fit[0, i, 5] == fit[0, i, 3] + fit[0, i, 4]);
+        assert(fit[0, i, fit.shape[2] - 1] == 203);
+    }
+    auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
+    if (prefix.length) write(prefix ~ ".pathfinder", fit.values);
+}
+
 private void checkLaplaceHessian(ref Model model)
 {
     OptimizeOptions options;
@@ -486,6 +505,7 @@ void main(string[] args)
     assertThrown(model.sampleInto(buf[1 .. $], options));
     checkChains(model, 1);
     checkOptimization(model, second);
+    checkPathfinder(second);
     auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
     checkLaplaceHessian(correlated);
     auto positive = Model(compileModel(buildPath(root, "lognormal.stan")), "{}", 1, dirs);
@@ -498,6 +518,7 @@ void main(string[] args)
     model.close();
     assertThrown(model.sample(options));
     assertThrown(model.optimize());
+    assertThrown(model.pathfinder());
     assertThrown(model.laplaceSample(OptimizationResult.init));
     double mean = 0, variance = 0;
     foreach (i; 0 .. options.draws) mean += result[0, i, 7];

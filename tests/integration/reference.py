@@ -36,6 +36,12 @@ if mode == "serial":
         np.testing.assert_allclose(draws, approx.data, rtol=1e-10, atol=1e-10)
 
     structured = tinystan.Model(str(Path(library).with_name("structured_model.so")))
+    path = structured.pathfinder({}, inits={"x": [2, -1]}, seed=321, num_paths=1,
+                                 num_draws=100, calculate_lp=True, psis_resample=False, num_threads=1)
+    assert path.raw_parameters[:3] == ["lp_approx__", "lp__", "path__"]
+    assert path.data.shape == (100, 18)
+    np.testing.assert_allclose(np.fromfile(prefix + ".pathfinder").reshape(path.data.shape),
+                               path.data, rtol=1e-10, atol=1e-10)
     for label, optimized in [
         ("normal", model.optimize({"mu": 2.5}, init={"theta": -2}, seed=321, num_threads=1)),
         ("structured", structured.optimize({}, seed=1, num_threads=1)),

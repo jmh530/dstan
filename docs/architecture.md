@@ -22,6 +22,10 @@ On Ubuntu/WSL, a process-directed SIGINT during sampling raised `StanException` 
 
 ## Output
 
+Single-path Pathfinder passes one path and disables PSIS resampling, selecting TinyStan 0.3.3's single-path writer. The synchronous call shares the inference lock and roots the optional initialization string and D-owned output. Stan writes one row at a time with three diagnostics followed by the flattened model outputs, including generated quantities.
+
+Stan 2.39.0 uses 25 draws to estimate the ELBO (evidence lower bound). When more draws are requested, a domain error during final sampling can cause Stan to append those 25 rows after a partially written prefix and return success. DStan reserves up to 24 additional rows and checks the path ID in the last requested row and the first spare row. The writer sets this column to one and unwritten storage contains NaN, so a short or overlong result raises an exception. For a request of 50 draws, an error on draw 26 can produce 25 original rows followed by the same 25 parameter draws. TinyStan's success status and the path IDs are identical to those of an ordinary 50-row result.
+
 Laplace sampling takes a complete optimizer result and uses the same inference lock as NUTS and optimization. DStan checks the result names and width against the receiving model. The caller supplies a mode for the same model and data since matching column names alone cannot establish that provenance. TinyStan 0.3.3's header describes a minimum mode length based on constrained parameters, but its `unconstrain_parameters` implementation copies `num_params` doubles, including transformed parameters and generated quantities. DStan passes the full model-output portion after the two optimizer diagnostics and keeps that storage rooted until the synchronous call returns. The output uses one contiguous row per draw with no warmup.
 
 `laplaceSample` passes a null Hessian output pointer. For `laplaceSampleWithHessian`, DStan checks that the square of the unconstrained parameter count fits in a buffer of doubles and roots the additional D-owned output through the call. Stan writes the Hessian of the selected log objective at the unconstrained mode before factoring its negative for sampling. TinyStan 0.3.3 routes the `Hessian` key to `io::filtered_writer` in `src/buffer.hpp`, whose matrix overload iterates columns on the outside and rows on the inside. DStan returns this column-major buffer directly.
@@ -45,6 +49,8 @@ In the [structured fixture](../tests/models/structured.stan), the first matrix c
 A native Windows experiment constructed `fit.values.sliced(fit.shape)` with mir-algorithm, checked the address of an interior element, closed the model and read the view after GC collection with its D storage owner live. A fixed parameter within one chain has stride `columns`. Applications using Mir can build this view today and retain the backing storage. No Mir dependency is required by the core.
 
 ## Validation record
+
+On Ubuntu/WSL x86-64 with LDC 1.43.0, the Pathfinder reference test compared all 18 columns of 100 rows with TinyStan Python 0.3.3, including both log densities, the path ID and generated quantities. The C fixture exercises the native settings, output capacity, shared inference lock, and rejection of short and overlong results.
 
 On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, L-BFGS, BFGS and Newton each optimized the correlated normal from `(2, -1)` to within `3e-4` of zero in each coordinate. Laplace sampling from each result returned the Hessian `[-2, 1, 1, -1]` within absolute tolerance `1e-6`. Both Laplace calls returned identical draws for seed 987. The C fixture also checked the default null pointer and returned four distinguishable entries through the opt-in buffer.
 

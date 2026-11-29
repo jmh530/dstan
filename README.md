@@ -1,6 +1,6 @@
 # DStan
 
-DStan runs Stan inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from a Laplace approximation. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
+DStan runs Stan inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from Laplace or single-path Pathfinder approximations. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
 
 ```d
 import dstan;
@@ -55,6 +55,20 @@ Set `settings.stepSizeJitter` to vary the step size between trajectories. The de
 Set `settings.maxTreeDepth` to cap tree growth for each NUTS transition. It accepts integers from `1` through `31` and defaults to `10`. A full depth-31 transition uses `2^31 - 1` leapfrog steps, the largest count Stan 2.39.0 can represent in its signed 32-bit counter. The sampler can stop earlier. The `treedepth__` diagnostic reports the depth reached on each transition.
 
 To reuse storage, allocate `new double[model.requiredCount(settings)]` and pass the slice to `model.sampleInto(buffer, settings)`. The returned count is measured in doubles. To reuse a compiled model, pass the path to its `_model.so` directly to `Model`. Model construction and sampling have separate seeds. The defaults use seed one for each.
+
+## Single-path Pathfinder
+
+Pathfinder builds an approximation along an L-BFGS optimization path. Call it directly on the model, optionally supplying an initial parameter object.
+
+```d
+auto fit = model.pathfinder(500, 321, `{"theta":-2}`);
+assert(fit.shape == [1, 500, 4]); // normal model
+assert(fit.names == ["lp_approx__", "lp__", "path__", "theta"]);
+```
+
+The defaults are 1,000 draws, seed one and a random start. The call requests one thread, calculates the target log density and returns the single path's draws without importance resampling. Each row contains the approximation log density, the target log density, path ID one and the flattened constrained model outputs. There are no warmup rows.
+
+If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. When the replay produces exactly the requested count, the returned draws can include repeated parameter values from that recovery.
 
 ## Optimization
 
@@ -142,6 +156,8 @@ python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $ming
 Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. WSL uses the Linux setup and produces an ELF shared object.
 
 ## Validation and licensing
+
+On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, the single-path Pathfinder integration test compared all 100 draws from the structured model with TinyStan Python using the same compiled library and seed.
 
 The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified modes from all three optimizers for a correlated normal, all four Hessian entries, and identical Laplace draws with and without Hessian output at the same seed.
 
