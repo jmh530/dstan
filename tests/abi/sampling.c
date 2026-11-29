@@ -161,6 +161,7 @@ TINYSTAN_PUBLIC int tinystan_sample(
     bool skip_first = inits && !strcmp(inits, "{\"skip_first\":true}");
     for (size_t chain = skip_first ? 1 : 0; chain < num_chains; ++chain)
         out[(chain + 1) * per_chain - 10 + 5] = 0; /* Final divergent__ for this chain. */
+    if (skip_first) return 0; /* No first-chain rows, including the option echoes below. */
     out[9] = metric_choice;
     out[7] = adapt;
     out[8] = delta;
@@ -170,7 +171,7 @@ TINYSTAN_PUBLIC int tinystan_sample(
     out[0] = (double)num_chains;
     out[1] = num_threads;
     out[2] = init_radius;
-    if (!inits || skip_first) out[3] = 0;
+    if (!inits) out[3] = 0;
     else if (!strcmp(inits, "{\"theta\":-2}")) out[3] = 1;
     else if (!strcmp(inits, "{\"theta\":-2}\x1e{\"theta\":2}")) out[3] = 2;
     else return 1;

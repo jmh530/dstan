@@ -245,15 +245,18 @@ private void checkSampling(string[] paths)
     options.initialInverseMetric = backing[0 .. 0];
     auto defaults = model.sample(options);
     auto incomplete = options;
-    incomplete.draws = 2;
     incomplete.initialValues = [`{"skip_first":true}`];
     enum incompleteDraws = "Stan did not write all requested draws for every chain";
-    enforce(collectExceptionMsg(model.sample(incomplete)) == incompleteDraws);
-    auto reused = new double[model.requiredCount(incomplete) + 1];
-    reused[] = 0.0;
-    reused[$-1] = 123;
-    enforce(collectExceptionMsg(model.sampleInto(reused, incomplete)) == incompleteDraws);
-    enforce(reused[$-1] == 123);
+    foreach (draws; [1, 2])
+    {
+        incomplete.draws = draws;
+        enforce(collectExceptionMsg(model.sample(incomplete)) == incompleteDraws);
+        auto reused = new double[model.requiredCount(incomplete) + 1];
+        reused[] = 0.0;
+        reused[$-1] = 123;
+        enforce(collectExceptionMsg(model.sampleInto(reused, incomplete)) == incompleteDraws);
+        enforce(reused[$-1] == 123);
+    }
     checkMultiPathfinder(model);
     enforce(defaults[0, 0, 9] == diagonal, "Expected diagonal metric by default");
     foreach (i, metric; [Metric.unit, Metric.diagonal, Metric.dense])
