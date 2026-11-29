@@ -70,19 +70,19 @@ if mode == "serial":
     assert path.data.shape == (100, 18)
     np.testing.assert_allclose(np.fromfile(prefix + ".pathfinder").reshape(path.data.shape),
                                path.data, rtol=1e-10, atol=1e-10)
-    for source, suffix, history, initial_step, columns in [
-        (structured, ".multi-pathfinder", 5, 0.001, 18),
-        (correlated, ".pathfinder-history-one", 1, 0.001, 5),
-        (correlated, ".pathfinder-initial-step", 1, 0.25, 5),
-    ]:
-        multi = source.pathfinder({}, inits=[{"x": [2, -1]}, {"x": [-1, 2]}], seed=321,
-                                  num_paths=2, num_draws=40, max_history_size=history, init_alpha=initial_step,
-                                  psis_resample=False, num_threads=1)
-        actual = np.fromfile(prefix + suffix).reshape(80, columns)
-        for path_id in (1, 2):
-            expected = multi.data[multi.data[:, 2] == path_id]
-            assert expected.shape == (40, columns)
-            np.testing.assert_allclose(actual[actual[:, 2] == path_id], expected, rtol=1e-10, atol=1e-10)
+    for suffix, initial_step in [(".pathfinder-history-one", 0.001), (".pathfinder-initial-step", 0.25)]:
+        path = correlated.pathfinder({}, inits={"x": [2, -1]}, seed=321, num_paths=1, num_draws=40,
+                                     max_history_size=1, init_alpha=initial_step, psis_resample=False, num_threads=1)
+        actual = np.fromfile(prefix + suffix).reshape(40, 5)
+        np.testing.assert_allclose(actual, path.data, rtol=1e-10, atol=1e-10)
+    for draws in (7, 14):
+        reference = correlated.pathfinder(
+            {}, seed=321, id=7, num_paths=1, num_draws=draws, num_elbo_draws=9,
+            init_radius=0.5, tol_obj=1e-10, tol_rel_obj=1e3, tol_grad=1e-6, tol_rel_grad=1e5,
+            tol_param=1e-7, num_iterations=8, calculate_lp=False, psis_resample=False, num_threads=1,
+        )
+        actual = np.fromfile(f"{prefix}.pathfinder-controls-{draws}").reshape(draws, 5)
+        np.testing.assert_allclose(actual, reference.data, rtol=1e-10, atol=1e-10, equal_nan=True)
     for label, optimized in [
         ("normal", model.optimize({"mu": 2.5}, init={"theta": -2}, seed=321, num_threads=1)),
         ("structured", structured.optimize({}, seed=1, num_threads=1)),

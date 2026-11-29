@@ -42,6 +42,8 @@ TINYSTAN_PUBLIC TinyStanModel *tinystan_create_model(
     if (strcmp(data, "{\"free\":46342}") == 0) model = &too_large_for_newton;
     static TinyStanModel too_large_for_nuts = {0, 2147483648u};
     if (strcmp(data, "{\"free\":2147483648}") == 0) model = &too_large_for_nuts;
+    static TinyStanModel large_pathfinder = {0, 2147483647};
+    if (strcmp(data, "{\"free\":2147483647}") == 0) model = &large_pathfinder;
 #ifdef _WIN32
     model->marker = dstan_runtime_marker();
 #endif
@@ -70,29 +72,28 @@ TINYSTAN_PUBLIC int tinystan_pathfinder(
     int iterations, int elbo, int multi, bool calculate_lp, bool resample, int refresh,
     int threads, double *out, size_t count, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
-    if ((paths != 1 && paths != 2) || id != 1 || radius != 2.0 ||
-        tol_obj != 1e-12 || tol_rel_obj != 1e4 || tol_grad != 1e-8 || tol_rel_grad != 1e7 ||
-        tol_param != 1e-8 || iterations != 1000 || elbo != 25 || multi != 1000 ||
-        !calculate_lp || resample || refresh != 0 || threads != 1 ||
-        count != paths * ((size_t)draws + (draws > elbo ? elbo - 1 : 0)) * 6)
+    if (paths != 1 || elbo < 1 || multi != 1000 || resample ||
+        count != ((size_t)draws + (draws > elbo ? elbo - 1 : 0)) * 6)
         return 1;
-    if (paths == 2) {
-        int imbalance = init && !strcmp(init, "{\"imbalance\":true}");
-        int bad_id = init && !strcmp(init, "{\"bad_id\":true}");
-        if (init && !imbalance && !bad_id && strcmp(init, "{\"x\":1}\x1e{\"x\":2}")) return 1;
-        for (int i = 0; i < draws; ++i) {
-            /* Emit path two first and interleave paths to exercise native ordering. */
-            double rows[] = {seed, i, bad_id ? 1.5 : 2, draws, history, alpha,
-                             seed, i, imbalance && i == 0 ? 2 : 1, draws, history, alpha};
-            memcpy(out + (size_t)i * 12, rows, sizeof(rows));
-        }
-        return 0;
+    /* The configured probe uses a distinct seed so it can also exercise the
+       partial and replay writers with exactly the same inference settings. */
+    if (seed == 1234) {
+        if (radius != 0 || tol_obj != 0.125 || tol_rel_obj != 0.25 ||
+            tol_grad != 0.5 || tol_rel_grad != 1.5 || tol_param != 2.5 ||
+            iterations != 31 || elbo != 4 || calculate_lp || refresh != -1 || threads != -1)
+            return 1;
+    } else if (id != 1 || radius != 2.0 || tol_obj != 1e-12 || tol_rel_obj != 1e4 ||
+               tol_grad != 1e-8 || tol_rel_grad != 1e7 || tol_param != 1e-8 ||
+               iterations != 1000 || elbo != 25 || !calculate_lp || refresh != 0 ||
+               (threads != 1 && !(draws == 1 && threads == 2))) {
+        return 1;
     }
-    if (init && !strcmp(init, "{\"partial\":true}")) draws = 25;
+    if (init && !strcmp(init, "{\"partial\":true}") && draws > elbo) draws = elbo;
     if (init && !strcmp(init, "{\"replay\":true}")) draws = (int)(count / 6);
     for (int i = 0; i < draws; ++i) {
         int init_code = init == NULL ? 0 : strcmp(init, "{\"adapt\":1}") == 0 ? 1 : -1;
         double row[] = {seed, i, id, alpha, history, init_code};
+        if (init && !strcmp(init, "{\"bad_id\":true}") && i == draws - 1) row[2] = 0;
         memcpy(out + (size_t)i * 6, row, sizeof(row));
     }
     return 0;

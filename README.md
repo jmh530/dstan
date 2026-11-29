@@ -74,22 +74,26 @@ assert(fit.shape == [1, 500, 4]); // normal model
 assert(fit.names == ["lp_approx__", "lp__", "path__", "theta"]);
 ```
 
-The defaults are 1,000 draws, seed one and a random start. The call requests one thread, calculates the target log density and returns the single path's draws without importance resampling. Each row contains the approximation log density, the target log density, path ID one and the flattened constrained model outputs. There are no warmup rows.
+The defaults are 1,000 draws, seed one and a random start. The call requests one thread, calculates the target log density and returns the single path's draws without importance resampling. Each row contains the approximation log density, the target log density, the path ID and the flattened constrained model outputs. There are no warmup rows.
 
-Use `PathfinderOptions` to configure one or more paths. Supply zero initial-value objects for random starts, one shared object, or one object per path. Set `options.maxHistorySize` to control how many L-BFGS inverse-Hessian updates each path retains. It defaults to five and must be positive.
+TinyStan 0.3.3 supports one Pathfinder path through DStan. Setting `options.paths` above one raises an exception before inference, including when `threads = 1`. Stan 2.39.0's multi-path writer has a shutdown data race in threaded builds. [Architecture notes](docs/architecture.md#ownership-and-threading)
 
-`options.initialStepSize` sets the first step each path tries during line search. It defaults to `0.001` and must be finite and positive.
+Set `options.maxHistorySize` to the number of L-BFGS inverse-Hessian updates to retain (default five). `options.initialStepSize` sets the initial line-search step (default `0.001`). Both must be positive, and the step size must be finite.
 
 ```d
 PathfinderOptions options;
-options.paths = 2;
-options.draws = 100; // per path
-options.initialValues = [`{"theta":-2}`, `{"theta":2}`];
+options.draws = 100;
+options.pathId = 7;
+options.initialValues = [`{"theta":-2}`];
 auto fit = model.pathfinder(options);
-assert(fit.shape == [1, 200, 4]); // normal model
+assert(fit.shape == [1, 100, 4]); // normal model
 ```
 
-The rows follow TinyStan's write order. Use `path__` to identify each draw's one-based path ID. TinyStan can report success after only some paths succeed. DStan checks each path's count before returning the combined result and reports the observed and requested counts for the first mismatch.
+The rows follow TinyStan's write order. `path__` contains the positive RNG stream ID from `options.pathId`, which defaults to one.
+
+Each path estimates the evidence lower bound (ELBO) using `options.elboDraws` samples per estimate (default 25). With `options.calculateLp = false`, the first `min(elboDraws, draws)` output rows of each successful path retain the target log densities computed for the ELBO. Subsequent rows have NaN in `lp__`. The approximation density is still available in `lp_approx__`.
+
+Use `options.initRadius` for the random initialization radius (default 2). The five convergence tolerances have the same names and defaults as in the optimization table below. `options.maxIterations` bounds the L-BFGS iterations per path (default 1,000). `options.refresh` defaults to zero for quiet operation. A positive interval enables progress reports. `options.threads` defaults to one and accepts a positive count or `-1` for the available cores.
 
 If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. When the replay produces exactly the requested count, the returned draws can include repeated parameter values from that recovery.
 
@@ -208,8 +212,6 @@ Adjust the shell path to your Git installation. With the portable toolchain's de
 ## Validation and licensing
 
 The loader requires both TinyStan 0.3.3 and embedded Stan 2.39.0. DStan's buffer limits and checks for incomplete native output are qualified against this pair. When a NUTS chain returns without writing its final requested draw, DStan raises an exception, including for reused caller-provided storage. A failed call may have written part of that storage.
-
-On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, both paths of a two-path run matched TinyStan Python across all 18 columns. A run with an invalid start for path two reported zero of its 40 requested draws. The multi-path ABI probe also passed on native Windows x64 with LDC 1.43.0.
 
 On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, the single-path Pathfinder integration test compared all 100 draws from the structured model with TinyStan Python using the same compiled library and seed.
 
