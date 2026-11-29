@@ -96,9 +96,9 @@ private void checkPathfinder(ref Model model)
     auto defaults = model.pathfinder();
     enforce(defaults.shape == [1, 1000, 6] && defaults.savedWarmup == 0);
     enforce(defaults.names == ["lp_approx__", "lp__", "path__", "adapt", "delta", "metric"]);
-    enforce(defaults.values[$-6 .. $] == [1, 999, 1, 1000, 0, 0]);
+    enforce(defaults.values[$-6 .. $] == [1, 999, 1, 1000, 5, 0]);
     auto fit = model.pathfinder(2, 42, `{"adapt":1}`);
-    enforce(fit.values == [42, 0, 1, 2, 1, 1, 42, 1, 1, 2, 1, 1]);
+    enforce(fit.values == [42, 0, 1, 2, 5, 1, 42, 1, 1, 2, 5, 1]);
     assertThrown(model.pathfinder(0));
     assertThrown(model.pathfinder(1, 1, "inits.json"));
     assertThrown(model.pathfinder(1, 1, "{}\x1e{}"));
@@ -113,9 +113,16 @@ private void checkMultiPathfinder(ref Model model)
     PathfinderOptions options;
     options.paths = 2;
     options.draws = 26;
+    foreach (invalid; [0, -1])
+    {
+        options.maxHistorySize = invalid;
+        enforce(collectExceptionMsg(model.pathfinder(options)) == "Pathfinder history size must be positive");
+    }
+    options.maxHistorySize = 9;
     options.initialValues = [`{"x":1}`, `{"x":2}`];
     auto fit = model.pathfinder(options);
     enforce(fit.shape == [1, 52, 6] && fit.savedWarmup == 0);
+    enforce(fit[0, 0, 4] == 9 && fit[0, 1, 4] == 9);
     foreach (i; 0 .. 26)
     {
         enforce(fit[0, i * 2, 2] == 2 && fit[0, i * 2 + 1, 2] == 1);
