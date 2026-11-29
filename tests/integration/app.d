@@ -423,6 +423,8 @@ private void checkOptimization(ref Model normal, ref Model structured)
     laplace.draws = 20;
     laplace.seed = 987;
     laplace.calculateLp = false;
+    foreach (invalidMode; ["{broken}", "{}"])
+        assertThrown!StanException(structured.laplaceSampleWithHessian(invalidMode, false, laplace));
     auto fromJson = structured.laplaceSampleWithHessian(`{"x":[0,0]}`, false, laplace);
     auto fromRow = structured.laplaceSample(generated, laplace);
     assert(fromJson.draws.names == wide.names && fromJson.draws.shape == wide.shape);
@@ -561,6 +563,7 @@ private void checkOptimizerJacobian(ref Model model)
     auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
     OptimizeOptions options;
     options.initialValues = `{"theta":2}`;
+    assertThrown!StanException(model.laplaceSample(`{"theta":-1}`, false));
     foreach (adjust; [false, true])
     {
         options.jacobian = adjust;
