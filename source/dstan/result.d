@@ -114,7 +114,7 @@ struct Draws
 
     // The public overloads give literals and null the element type of the requested result.
     private this(size_t[3] shape, size_t savedWarmup, return scope immutable(string)[] names,
-                 return scope inout(double)[] values) inout @safe
+                 return scope inout(double)[] values) inout pure @safe
     {
         import core.checkedint : mulu;
         bool overflow;
@@ -142,12 +142,12 @@ struct Draws
     Throws: Exception for overflowing dimensions, mismatched names or storage, or excess warmup.
     */
     this(return scope double[] values, return scope immutable(string)[] names,
-         size_t[3] shape, size_t savedWarmup = 0) @safe
+         size_t[3] shape, size_t savedWarmup = 0) pure @safe
     {
         this(shape, savedWarmup, names, values);
     }
     ///
-    unittest
+    pure @safe unittest
     {
         double[] buffer = [4.0, 5.0];
         auto fit = Draws(buffer, ["theta"], [1, 2, 1], 1);
@@ -156,13 +156,13 @@ struct Draws
     }
     /// ditto
     this(return scope const(double)[] values, return scope immutable(string)[] names,
-         size_t[3] shape, size_t savedWarmup = 0) const @safe
+         size_t[3] shape, size_t savedWarmup = 0) const pure @safe
     {
         this(shape, savedWarmup, names, values);
     }
     /// ditto
     this(return scope immutable(double)[] values, return scope immutable(string)[] names,
-         size_t[3] shape, size_t savedWarmup = 0) immutable @safe
+         size_t[3] shape, size_t savedWarmup = 0) immutable pure @safe
     {
         this(shape, savedWarmup, names, values);
     }
@@ -183,11 +183,16 @@ struct Draws
         immutable Draws readOnly = immutable Draws(frozen, ["theta"], [1, 2, 1]);
         auto column = readOnly.posteriorColumn(0, "theta");
         assert(readOnly.values is frozen && column.back == 2);
+        assert(readOnly[0, 1, "theta"] == frozen[1]);
         static assert(!__traits(compiles, column.front = 3.0));
+    }
+    pure @safe unittest
+    {
         auto literal = immutable Draws([3.0], ["theta"], [1, 1, 1]);
-        assert(literal[0, 0, "theta"] == 3.0);
+        assert(literal.values[0] == 3.0);
+        double[2] buffer = [1, 2];
         const(double)[] readBuffer = buffer[];
-        auto borrowed = const Draws(readBuffer, names[], [1, 2, 2]);
+        auto borrowed = const Draws(readBuffer, ["theta"], [1, 2, 1]);
         assert(borrowed.values is readBuffer);
     }
     unittest
@@ -212,13 +217,17 @@ struct Draws
     @property inout(double)[] values() inout return scope @safe pure nothrow @nogc { return storage; }
     /// Returns: Immutable diagnostic and flattened Stan output names in column order.
     @property immutable(string)[] names() const return scope @safe pure nothrow @nogc { return columnNames; }
-    /// Returns: A read-only reference to the chain, saved-row and column counts in this result.
-    @property ref const(size_t[3]) shape() const scope return @safe pure nothrow @nogc { return dimensions; }
-    unittest
+    /// Returns: A read-only reference to the chain, saved-row and column counts, immutable for immutable draws.
+    @property ref inout(const(size_t[3])) shape() inout scope return @safe pure nothrow @nogc { return dimensions; }
+    @safe unittest
     {
         static const(size_t)[] borrowShape(return ref const Draws fit) @safe { return fit.shape[]; }
         auto fit = Draws([1.0, 2.0], ["x"], [1, 2, 1]);
         assert(borrowShape(fit).ptr == fit.shape.ptr);
+
+        immutable frozen = immutable Draws([1.0, 2.0], ["x"], [1, 2, 1]);
+        immutable(size_t)[] dimensions = frozen.shape[];
+        assert(dimensions.ptr == frozen.shape.ptr);
     }
     /// Returns: The number of leading warmup rows saved in each chain.
     @property size_t savedWarmup() const scope @safe pure nothrow @nogc { return warmupRows; }

@@ -13,6 +13,9 @@ jobs:
         with:
           compiler: ${{ matrix.dc }}
       - run: dub test
+      - name: Test draw views with DIP1000 lifetime checks
+        if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
+        run: dmd -preview=dip1000 -unittest -main -run source/dstan/result.d
       - name: Build and test the Mir draws example
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'ldc-')
         run: |
