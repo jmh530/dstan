@@ -389,7 +389,7 @@ private void checkOptimization(ref Model normal, ref Model structured)
 
     options.maxIterations = 1;
     auto limited = normal.optimize(options);
-    assert(limited.values[1] == 40);
+    assert(limited.values[1] == 40 && limited.termination == OptimizationTermination.iterationLimit);
     options.initialStepSize = 0.25;
     auto changedStep = normal.optimize(options);
     assert(changedStep.values[1] == 40 && abs(changedStep.values[2] - limited.values[2]) > 0.1);
@@ -418,6 +418,27 @@ private void checkOptimization(ref Model normal, ref Model structured)
         assert(wide[0, i, 16] == 203);
     }
     if (prefix.length) write(prefix ~ ".laplace-structured", wide.values);
+
+    LaplaceOptions laplace;
+    laplace.draws = 20;
+    laplace.seed = 987;
+    laplace.calculateLp = false;
+    auto fromJson = structured.laplaceSampleWithHessian(`{"x":[0,0]}`, false, laplace);
+    auto fromRow = structured.laplaceSample(generated, laplace);
+    assert(fromJson.draws.names == wide.names && fromJson.draws.shape == wide.shape);
+    foreach (i; 0 .. laplace.draws)
+    {
+        import std.math : isNaN;
+        assert(isNaN(fromJson.draws[0, i, 0]) && isNaN(fromRow[0, i, 0]));
+        foreach (col; 1 .. wide.shape[2])
+        {
+            assert(fromRow[0, i, col] == wide[0, i, col]);
+            assert(abs(fromJson.draws[0, i, col] - wide[0, i, col]) < 1e-6);
+        }
+    }
+    foreach (i, expected; [-1, 0, 0, -1])
+        assert(abs(fromJson.hessian[i] - expected) < 1e-6);
+    if (prefix.length) write(prefix ~ ".laplace-json-structured", fromJson.draws.values);
     generated.values = generated.values[0 .. 4]; // Diagnostics and x only.
     assertThrown(structured.laplaceSample(generated));
 }
@@ -479,6 +500,8 @@ private void checkLaplaceHessian(ref Model model)
         options.algorithm = algorithm;
         auto mode = model.optimize(options);
         assert(mode.names == ["lp__", "converged__", "x.1", "x.2"]);
+        if (algorithm == OptimizationAlgorithm.newton)
+            assert(mode.termination == OptimizationTermination.objectiveChange);
         // Newton stops on absolute objective change and reaches about 1.6e-4
         // in the first coordinate from this start with TinyStan 0.3.3.
         const tolerance = algorithm == OptimizationAlgorithm.newton ? 3e-4 : 1e-5;
@@ -506,6 +529,31 @@ private void checkOptimizerHistory(ref Model model)
     if (prefix.length) write(prefix ~ ".opt-history-one", fit.values);
 }
 
+private void checkOptimizerTolerances(ref Model model)
+{
+    import std.conv : to;
+    import std.file : write;
+    OptimizeOptions[5] runs;
+    runs[0].parameterTolerance = 10;
+    runs[1].objectiveTolerance = 10;
+    runs[2].relativeObjectiveTolerance = 1e17;
+    runs[3].gradientTolerance = 10;
+    runs[4].relativeGradientTolerance = 1e17;
+    alias Reason = OptimizationTermination;
+    immutable reasons = [Reason.parameterChange, Reason.objectiveChange, Reason.relativeObjectiveChange,
+                         Reason.gradientNorm, Reason.relativeGradient];
+    auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
+    foreach (i, ref options; runs)
+    {
+        options.rngId = 7;
+        options.initRadius = 0.5;
+        options.seed = 321;
+        auto fit = model.optimize(options);
+        assert(fit.termination == reasons[i] && fit.values[1] == cast(int) reasons[i]);
+        if (prefix.length) write(prefix ~ ".opt-tolerance-" ~ (cast(int) reasons[i]).to!string, fit.values);
+    }
+}
+
 private void checkOptimizerJacobian(ref Model model)
 {
     import std.file : write;
@@ -520,6 +568,12 @@ private void checkOptimizerJacobian(ref Model model)
         assert(fit.names == ["lp__", "converged__", "theta"]);
         assert(abs(fit.values[2] - (adjust ? 1.0 : exp(-1.0))) < 1e-6);
         auto approx = model.laplaceSample(fit, 20, 987);
+        LaplaceOptions optionsForJson;
+        optionsForJson.draws = 20;
+        optionsForJson.seed = 987;
+        import std.format : format;
+        auto fromJson = model.laplaceSample(format(`{"theta":%.17g}`, fit.values[2]), adjust, optionsForJson);
+        foreach (i, value; approx.values) assert(abs(value - fromJson.values[i]) < 1e-10);
         if (prefix.length)
         {
             write(prefix ~ (adjust ? ".opt-lognormal-adjusted" : ".opt-lognormal"), fit.values);
@@ -630,6 +684,7 @@ void main(string[] args)
     checkPathfinder(second, correlated);
     checkLaplaceHessian(correlated);
     checkOptimizerHistory(correlated);
+    checkOptimizerTolerances(correlated);
     auto positive = Model(compileModel(buildPath(root, "lognormal.stan")), "{}", 1, dirs);
     checkOptimizerJacobian(positive);
     {

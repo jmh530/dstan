@@ -200,6 +200,99 @@ private void checkNutsSettings(ref Model model)
     enforce(model.requiredCount(s) == 40);
 }
 
+private void checkOptimizerSettings(ref Model model)
+{
+    import std.exception : assertThrown;
+    OptimizeOptions options;
+    options.initialValues = `{"stream":true}`;
+    enforce(model.optimize(options).values == [1, 2, 0, 1, cast(int) lbfgs]);
+    foreach (algorithm; [OptimizationAlgorithm.lbfgs, OptimizationAlgorithm.bfgs, OptimizationAlgorithm.newton])
+    {
+        options.algorithm = algorithm;
+        options.rngId = uint.max;
+        options.initRadius = 0;
+        options.threads = -1;
+        options.refresh = -1;
+        enforce(model.optimize(options).values == [double(uint.max), 0, -1, -1, cast(int) algorithm]);
+    }
+    options.threads = 0;
+    assertThrown(model.optimize(options));
+    options.threads = -2;
+    assertThrown(model.optimize(options));
+    options.threads = 2;
+    options.refresh = 13;
+    options.rngId = 0;
+    assertThrown(model.optimize(options));
+    options.rngId = 3;
+    foreach (invalid; [-1.0, double.nan, double.infinity])
+    {
+        options.initRadius = invalid;
+        assertThrown(model.optimize(options));
+    }
+    options.initRadius = 0.25;
+    enforce(model.optimize(options).values == [3, 0.25, 13, 2, cast(int) newton]);
+
+    options = OptimizeOptions.init;
+    options.initialValues = `{"tolerances":true}`;
+    enforce(model.optimize(options).values == [1e-12, 1e4, 1e-8, 1e7, 1e-8]);
+    options.objectiveTolerance = 1e-5;
+    options.relativeObjectiveTolerance = 200;
+    options.gradientTolerance = 0.125;
+    options.relativeGradientTolerance = 150;
+    options.parameterTolerance = 0.25;
+    foreach (algorithm; [OptimizationAlgorithm.lbfgs, OptimizationAlgorithm.bfgs])
+    {
+        options.algorithm = algorithm;
+        enforce(model.optimize(options).values == [1e-5, 200, 0.125, 150, 0.25]);
+    }
+    static foreach (field; ["objectiveTolerance", "relativeObjectiveTolerance", "gradientTolerance",
+                            "relativeGradientTolerance", "parameterTolerance"])
+    {
+        foreach (invalid; [0.0, -1.0, double.nan, double.infinity])
+        {
+            auto settings = options;
+            __traits(getMember, settings, field) = invalid;
+            assertThrown(model.optimize(settings));
+            settings.algorithm = OptimizationAlgorithm.newton;
+            enforce(model.optimize(settings).values.length == 5);
+        }
+    }
+}
+
+private void checkLaplaceOptions(string path)
+{
+    import std.exception : assertThrown;
+    auto model = Model(path, `{"hessian":true}`);
+    enum json = `{"adapt":1}`;
+    auto defaults = model.laplaceSample(json, false);
+    enforce(defaults.shape == [1, 1000, 5] && defaults.values[0 .. 5] == [1, 0, 1, 0, 1]);
+    LaplaceOptions options;
+    options.draws = 2;
+    options.seed = 42;
+    options.calculateLp = false;
+    options.refresh = -3;
+    options.threads = 2;
+    auto fit = model.laplaceSampleWithHessian(json, true, options);
+    enforce(fit.draws.shape == [1, 2, 5]);
+    enforce(fit.draws.values == [42, 1, 0, -3, 2, 42, 1, 0, -3, 2]);
+    enforce(fit.hessian == [1, 2, 3, 4]);
+    options.threads = -1;
+    options.refresh = 13;
+    enforce(model.laplaceSample(json, false, options).values[0 .. 5] == [42, 0, 0, 13, -1]);
+    foreach (invalid; ["", "mode.json", "[]", "{\0}"])
+        assertThrown(model.laplaceSample(invalid, false));
+    foreach (threads; [0, -2])
+    {
+        options.threads = threads;
+        assertThrown(model.laplaceSample(json, false, options));
+    }
+    options.threads = 1;
+    options.draws = 0;
+    assertThrown(model.laplaceSampleWithHessian(json, true, options));
+    model.close();
+    assertThrown(model.laplaceSample(json, false));
+}
+
 private void checkSampling(string[] paths)
 {
     auto model = Model(paths[0]);
@@ -298,6 +391,7 @@ private void checkSampling(string[] paths)
     double[1] backing;
     options.initialInverseMetric = backing[0 .. 0];
     auto defaults = model.sample(options);
+    checkLaplaceOptions(paths[0]);
     auto incomplete = options;
     incomplete.initialValues = [`{"skip_first":true}`];
     enum incompleteDraws = "Stan did not write all requested draws for every chain";
@@ -402,6 +496,7 @@ private void checkSampling(string[] paths)
         options.threads = requested;
         enforce(model.sample(options)[0, 0, 1] == requested, "Wrong C ABI thread count");
     }
+    checkOptimizerSettings(model);
     model.close();
     version (Windows)
     {
@@ -420,20 +515,38 @@ void main(string[] args)
         import std.process : execute;
         import std.utf : toUTF16z;
 
-        if (args.length == 5 && args[1] == "--pathfinder-runtime")
+        if (args.length == 5 && args[1].indexOf("--runtime-") == 0)
         {
             auto model = Model(args[2]);
             auto bound = GetModuleHandleW(args[3].toUTF16z);
             auto decoy = LoadLibraryW(args[4].toUTF16z);
             enforce(bound && decoy && bound != decoy, "Expected two distinct TBB fixtures");
-            PathfinderOptions options;
-            options.paths = 2;
-            options.draws = 1;
-            model.pathfinder(options);
+            switch (args[1])
+            {
+                case "--runtime-pathfinder":
+                    PathfinderOptions paths;
+                    paths.paths = 2;
+                    paths.draws = 1;
+                    model.pathfinder(paths);
+                    break;
+                case "--runtime-optimize":
+                    OptimizeOptions optimizer;
+                    optimizer.threads = 2;
+                    model.optimize(optimizer);
+                    break;
+                case "--runtime-laplace":
+                    LaplaceOptions laplace;
+                    laplace.draws = 1;
+                    laplace.threads = 2;
+                    model.laplaceSample(model.optimize(), laplace);
+                    break;
+                default:
+                    throw new Exception("Unknown runtime probe: " ~ args[1]);
+            }
             model.close();
             enforce(FreeLibrary(decoy));
-            enforce(GetModuleHandleW(args[3].toUTF16z) == bound, "Pathfinder runtime was unloaded");
-            enforce(!GetModuleHandleW(args[4].toUTF16z), "Pathfinder pinned the decoy runtime");
+            enforce(GetModuleHandleW(args[3].toUTF16z) == bound, args[1] ~ " lost the model runtime");
+            enforce(!GetModuleHandleW(args[4].toUTF16z), args[1] ~ " pinned the decoy runtime");
             return;
         }
         enum expectedArgs = 6;
@@ -442,9 +555,12 @@ void main(string[] args)
     enforce(args.length == expectedArgs, "Pass the fixture library paths from the CI workflow");
     version (Windows)
     {
-        // Pinning lasts for the process lifetime. Exercise Pathfinder independently of NUTS.
-        auto child = execute([thisExePath(), "--pathfinder-runtime"] ~ args[3 .. $]);
-        enforce(child.status == 0, "Pathfinder runtime probe failed\n" ~ child.output);
+        // A previously pinned DLL could mask a missing pin in a later call.
+        foreach (command; ["--runtime-pathfinder", "--runtime-optimize", "--runtime-laplace"])
+        {
+            auto child = execute([thisExePath(), command] ~ args[3 .. $]);
+            enforce(child.status == 0, command ~ " failed\n" ~ child.output);
+        }
     }
     alias Check = extern(C) bool function(TinyStanMetric, size_t, uint, TINYSTAN_PRINT_CALLBACK);
     withSymbol!Check(args[1], "dstan_check_callback", (check) {

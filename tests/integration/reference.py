@@ -49,8 +49,21 @@ if mode == "serial":
     np.testing.assert_allclose(np.fromfile(prefix + ".opt-initial-step"), first_step.data, rtol=1e-10, atol=1e-10)
     history_one = correlated.optimize({}, init={"x": [2, -1]}, max_history_size=1, seed=1, num_threads=1)
     np.testing.assert_allclose(np.fromfile(prefix + ".opt-history-one"), history_one.data, rtol=1e-10, atol=1e-10)
+    for reason, setting, tolerance in [(10, "tol_param", 10), (20, "tol_obj", 10),
+                                       (21, "tol_rel_obj", 1e17), (30, "tol_grad", 10),
+                                       (31, "tol_rel_grad", 1e17)]:
+        reference = correlated.optimize({}, seed=321, id=7, init_radius=0.5, num_threads=1,
+                                        **{setting: tolerance})
+        assert reference.data[1] == reason
+        np.testing.assert_allclose(np.fromfile(f"{prefix}.opt-tolerance-{reason}"), reference.data,
+                                   rtol=1e-10, atol=1e-10)
 
     structured = tinystan.Model(str(Path(library).with_name("structured_model.so")))
+    external = structured.laplace_sample({"x": [0, 0]}, {}, jacobian=False, calculate_lp=False,
+                                         num_draws=20, seed=987, num_threads=1)
+    actual = np.fromfile(prefix + ".laplace-json-structured").reshape(external.data.shape)
+    assert np.isnan(actual[:, 0]).all() and np.isnan(external.data[:, 0]).all()
+    np.testing.assert_allclose(actual[:, 1:], external.data[:, 1:], rtol=1e-10, atol=1e-10)
     path = structured.pathfinder({}, inits={"x": [2, -1]}, seed=321, num_paths=1,
                                  num_draws=100, calculate_lp=True, psis_resample=False, num_threads=1)
     assert path.raw_parameters[:3] == ["lp_approx__", "lp__", "path__"]
