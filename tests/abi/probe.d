@@ -90,9 +90,30 @@ private void checkInferenceLock(string path, string operation, scope void delega
     });
 }
 
+private void checkPathfinder(ref Model model)
+{
+    import std.exception : assertThrown, collectExceptionMsg;
+    auto defaults = model.pathfinder();
+    enforce(defaults.shape == [1, 1000, 6] && defaults.savedWarmup == 0);
+    enforce(defaults.names == ["lp_approx__", "lp__", "path__", "adapt", "delta", "metric"]);
+    enforce(defaults.values[$-6 .. $] == [1, 999, 1, 1000, 0, 0]);
+    auto fit = model.pathfinder(2, 42, `{"adapt":1}`);
+    enforce(fit.values == [42, 0, 1, 2, 1, 1, 42, 1, 1, 2, 1, 1]);
+    assertThrown(model.pathfinder(0));
+    assertThrown(model.pathfinder(1, 1, "inits.json"));
+    assertThrown(model.pathfinder(1, 1, "{}\x1e{}"));
+    foreach (init; [`{"partial":true}`, `{"replay":true}`])
+        enforce(collectExceptionMsg(model.pathfinder(26, 1, init)) ==
+            "Pathfinder returned an unexpected number of draws");
+}
+
 private void checkSampling(string[] paths)
 {
     auto model = Model(paths[0]);
+    checkPathfinder(model);
+    auto noParams = Model(paths[0], `{"free":0}`);
+    import std.exception : collectExceptionMsg;
+    enforce(collectExceptionMsg(noParams.pathfinder()) == "Unsupported Pathfinder parameter count");
     auto mode = model.optimize();
     enforce(mode.names == ["lp__", "converged__", "adapt", "delta", "metric"]);
     enforce(mode.values == [0, cast(int) lbfgs, 1, 2000, 0], "Wrong C ABI optimizer defaults");
@@ -110,7 +131,6 @@ private void checkSampling(string[] paths)
         enforce(model.optimize(selected).values[1] == [newton, bfgs, lbfgs][i]);
     }
     selected.algorithm = cast(OptimizationAlgorithm) 99;
-    import std.exception : collectExceptionMsg;
     enforce(collectExceptionMsg(model.optimize(selected)) == "Invalid optimization algorithm");
     foreach (data; [`{"free":0}`, `{"free":46342}`])
     {
@@ -253,5 +273,6 @@ void main(string[] args)
     auto contender = Model(args[3], `{"oversized":true}`); // Distinct native fixture handle.
     auto mode = contender.optimize(); // Prepare the Laplace input before installing the hook.
     checkInferenceLock(args[3], "Optimizer", { contender.optimize(); });
+    checkInferenceLock(args[3], "Pathfinder", { contender.pathfinder(1); });
     checkInferenceLock(args[3], "Laplace", { contender.laplaceSample(mode, 1); });
 }

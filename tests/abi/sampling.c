@@ -61,6 +61,28 @@ TINYSTAN_PUBLIC TinyStanErrorType tinystan_get_error_type(const TinyStanError *e
 }
 TINYSTAN_PUBLIC void tinystan_destroy_error(TinyStanError *err) {}
 
+TINYSTAN_PUBLIC int tinystan_pathfinder(
+    const TinyStanModel *model, size_t paths, const char *init, unsigned int seed,
+    unsigned int id, double radius, int draws, int history, double alpha, double tol_obj,
+    double tol_rel_obj, double tol_grad, double tol_rel_grad, double tol_param,
+    int iterations, int elbo, int multi, bool calculate_lp, bool resample, int refresh,
+    int threads, double *out, size_t count, TinyStanError **err) {
+    if (on_entry && on_entry(probe_context, true)) return 1;
+    if (paths != 1 || id != 1 || radius != 2.0 || history != 5 || alpha != 0.001 ||
+        tol_obj != 1e-12 || tol_rel_obj != 1e4 || tol_grad != 1e-8 || tol_rel_grad != 1e7 ||
+        tol_param != 1e-8 || iterations != 1000 || elbo != 25 || multi != 1000 ||
+        !calculate_lp || resample || refresh != 0 || threads != 1 ||
+        count != ((size_t)draws + (draws > elbo ? elbo - 1 : 0)) * 6)
+        return 1;
+    if (init && !strcmp(init, "{\"partial\":true}")) draws = 25;
+    if (init && !strcmp(init, "{\"replay\":true}")) draws = (int)(count / 6);
+    for (int i = 0; i < draws; ++i) {
+        double row[] = {seed, i, id, draws, init != NULL, init && !strcmp(init, "{\"adapt\":1}")};
+        memcpy(out + (size_t)i * 6, row, sizeof(row));
+    }
+    return 0;
+}
+
 TINYSTAN_PUBLIC int tinystan_optimize(
     const TinyStanModel *model, const char *init, unsigned int seed, unsigned int id,
     double init_radius, TinyStanOptimizationAlgorithm algorithm, int iterations,

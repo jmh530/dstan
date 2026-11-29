@@ -126,6 +126,7 @@ class StanException : Exception
 private immutable string[] diagnostics = ["lp__", "accept_stat__", "stepsize__", "treedepth__",
     "n_leapfrog__", "divergent__", "energy__"];
 private immutable string[] optimizerDiagnostics = ["lp__", "converged__"];
+private enum pathfinderElboDraws = 25;
 
 /// A scoped, noncopyable owner of one initialized Stan model and its library.
 struct Model
@@ -178,6 +179,63 @@ struct Model
     @property immutable(string)[] names() const @safe pure nothrow @nogc { return columns; }
     /// Returns: Number of unconstrained real parameters per chain, used to size inverse metrics.
     @property size_t numFreeParams() const @safe pure nothrow @nogc { return freeParamCount; }
+
+    /**
+    Draw from a single Pathfinder approximation with target log densities and no resampling.
+    Params:
+        draws = Positive number of draws, defaulting to 1000.
+        seed = Pathfinder and generated-quantity RNG seed, defaulting to one.
+        initialValues = In-memory JSON object on the constrained scale. Empty uses Stan's random start.
+    Returns: D-owned Draws of shape [1, draws, columns] with zero warmup. Each row contains
+        lp_approx__, lp__, path__ (one), then the flattened constrained model outputs.
+    Throws: Exception for a closed model, unsupported dimensions, invalid initialization
+        or incomplete output. StanException on upstream failure.
+    */
+    Draws pathfinder(int draws = 1000, uint seed = 1, string initialValues = null) @safe
+    {
+        if (!handle) throw new Exception("Closed Stan model");
+        if (!numFreeParams || numFreeParams > int.max)
+            throw new Exception("Unsupported Pathfinder parameter count");
+        if (draws <= 0) throw new Exception("Pathfinder draw count must be positive");
+        if (initialValues.length)
+            initialValues = encodeInitialValues([initialValues], lib.separator);
+        static immutable string[] prefix = ["lp_approx__", "lp__", "path__"];
+        auto names = prefix ~ columns[diagnostics.length .. $];
+        // Stan 2.39.0 can append its ELBO rows after a domain error writing a
+        // later draw. At most draws - 1 rows have been written at that point.
+        const rows = size_t(draws) + (draws > pathfinderElboDraws ? pathfinderElboDraws - 1 : 0);
+        if (names.length > size_t.max / double.sizeof / rows)
+            throw new Exception("Pathfinder draw buffer exceeds supported dimensions");
+        auto storage = new double[rows * names.length];
+        const count = size_t(draws) * names.length;
+        runPathfinder(storage, draws, seed, initialValues);
+        // The sequential writer sets every path ID to one. Unwritten D doubles are NaN.
+        if (storage[count - names.length + 2] != 1 ||
+            (storage.length > count && storage[count + 2] == 1))
+            throw new Exception("Pathfinder returned an unexpected number of draws");
+        return Draws(storage[0 .. count], names, [size_t(1), size_t(draws), names.length]);
+    }
+
+    // Both GC pointers stay rooted for the synchronous call. The output length
+    // includes recovery capacity. TinyStan retains neither pointer.
+    private void runPathfinder(scope double[] storage, int draws,
+                               uint seed, string initialValues) @trusted
+    {
+        import core.memory : GC;
+        struct Buffers { double* output; const(char)* inits; }
+        auto buffers = Buffers(storage.ptr, initialValues.length ? initialValues.toStringz : null);
+        GC.addRange(&buffers, buffers.sizeof);
+        scope(exit) GC.removeRange(&buffers);
+        TinyStanError* error;
+        int status;
+        synchronized (typeid(Model))
+        {
+            status = lib.pathfinder(handle, 1, buffers.inits, seed, 1, 2.0, draws,
+                5, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
+                true, false, 0, 1, buffers.output, storage.length, &error);
+        }
+        if (status || error) fail(error, "TinyStan Pathfinder failed");
+    }
 
     /**
     Params: options = Optimization settings, defaulting to L-BFGS with OptimizeOptions.init.
