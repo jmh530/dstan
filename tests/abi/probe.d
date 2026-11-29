@@ -575,7 +575,9 @@ void main(string[] args)
 
         if (args.length == 5 && args[1].indexOf("--runtime-") == 0)
         {
-            auto model = Model(args[2]);
+            import std.string : replace;
+            // Load the adjacent tbb.dll through the model directory in a fresh process.
+            auto model = Model(args[2].replace(`\`, "/"));
             auto bound = GetModuleHandleW(args[3].toUTF16z);
             auto decoy = LoadLibraryW(args[4].toUTF16z);
             enforce(bound && decoy && bound != decoy, "Expected two distinct TBB fixtures");

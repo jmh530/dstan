@@ -237,10 +237,10 @@ struct Model
 
     /**
     Params:
-        library = Path of a compiled TinyStan 0.3.3 model.
+        library = Path of a compiled TinyStan 0.3.3 model. Windows accepts either path separator.
         json = In-memory Stan data object, defaulting to an empty object.
         seed = Seed for model construction, including transformed data.
-        dependencyDirs = Additional Windows DLL directories for model loading.
+        dependencyDirs = Additional Windows DLL directories for model loading, using either path separator.
     Throws: Exception on load, version, symbol or model initialization failure.
     */
     this(string library, string json = "{}", uint seed = 1, string[] dependencyDirs = null)

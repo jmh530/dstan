@@ -207,7 +207,7 @@ dub build --root=tests/integration
 python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $mingw
 ```
 
-Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. WSL uses the Linux setup and produces an ELF shared object.
+Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. The model path and DLL directories accept either slash direction. WSL uses the Linux setup and produces an ELF shared object.
 
 ## Validation and licensing
 
