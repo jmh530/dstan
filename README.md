@@ -207,9 +207,11 @@ dub build --root=tests/integration
 python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $mingw
 ```
 
-Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. WSL uses the Linux setup and produces an ELF shared object.
+Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. The model path and DLL directories accept either slash direction. WSL uses the Linux setup and produces an ELF shared object.
 
 ## Validation and licensing
+
+Core unit tests passed on Ubuntu/WSL x86-64 and native Windows x64 with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. Both platforms also passed the ABI fixtures and real-model integration with LDC 1.43.0.
 
 The loader requires both TinyStan 0.3.3 and embedded Stan 2.39.0. DStan's buffer limits and checks for incomplete native output are qualified against this pair. When a NUTS chain returns without writing its final requested draw, DStan raises an exception, including for reused caller-provided storage. A failed call may have written part of that storage.
 

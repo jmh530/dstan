@@ -672,7 +672,10 @@ void main(string[] args)
     auto dirs = args[2 .. $];
     version (Windows)
     {
+        import std.algorithm.iteration : map;
+        import std.array : array;
         import std.file : copy, mkdir, rmdirRecurse, tempDir;
+        import std.string : replace;
         import std.uuid : randomUUID;
         auto dir = buildPath(tempDir, "dstan loader " ~ randomUUID().toString);
         mkdir(dir);
@@ -681,7 +684,8 @@ void main(string[] args)
         copy(normal, spacedPath);
         // The dedicated Windows run keeps TBB outside the default DLL directories.
         if (dirs.length) assertThrown(Model(spacedPath, `{"mu":0}`));
-        auto spaced = Model(spacedPath, `{"mu":0}`, 1, dirs);
+        auto spaced = Model(spacedPath.replace(`\`, "/"), `{"mu":0}`, 1,
+            dirs.map!(dir => dir.replace(`\`, "/")).array);
         assert(spaced.names[$-1] == "theta");
         spaced.close();
     }

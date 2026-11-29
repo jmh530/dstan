@@ -84,12 +84,15 @@ package(dstan) struct Library
         if (path.hasNul) throw new Exception("NUL in model library path");
         version (Windows)
         {
+            import std.string : replace;
+            // LoadLibraryExW needs backslashes to search beside the model for its DLLs.
+            path = path.replace("/", `\`);
             void*[] cookies;
             scope(exit) foreach_reverse (c; cookies) RemoveDllDirectory(c);
             foreach (dir; dependencyDirs)
             {
                 if (dir.hasNul) throw new Exception("NUL in DLL directory");
-                auto c = AddDllDirectory(absolutePath(dir).toUTF16z);
+                auto c = AddDllDirectory(absolutePath(dir).replace("/", `\`).toUTF16z);
                 if (!c) throw new Exception(format("DLL directory %s (Windows error %s)", dir, GetLastError()));
                 cookies ~= c;
             }

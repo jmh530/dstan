@@ -2,7 +2,7 @@
 
 The [v0.1.0 checklist](release-checklist.md) tracks release gates, validation and the order of reviewable milestones.
 
-The first milestone covers compilation, dynamic loading, JSON model construction and NUTS across one or more chains into D-owned or caller-provided storage.
+Compilation, dynamic loading, JSON model construction, NUTS, optimization, Laplace and restricted single-path Pathfinder are implemented. The release checklist covers remaining native result and input work, build revisions, platform qualification and packaging.
 
 1. Qualify macOS and additional D compiler versions. Test GDC's declaration-import options before claiming support. Compare headers and repeat ABI, layout, lifetime and statistical tests before adding a TinyStan release.
 2. Extend interrupt qualification to macOS. Extend result-size checks for each algorithm. Evaluate user callbacks separately, including D runtime thread registration and exception containment.
