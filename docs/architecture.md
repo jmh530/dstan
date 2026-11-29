@@ -2,6 +2,8 @@
 
 ## Dependency policy
 
+DStan runs upstream Stan inference in process through the TinyStan C ABI. The initial release targets the upstream distribution and its qualified subset of algorithms. CmdStanD is a separate project. BridgeStan integration and a backend abstraction are outside the initial release.
+
 Core inference, result access, input serialization and core statistical helpers must work with native D types, ranges and Phobos. The core DUB manifest has no Mir dependencies. Optional examples or separately packaged adapters may resolve Mir through their own manifests. Preserve contiguous backing storage and documented strides so adapters can borrow views. A small amount of independent numerical code in core is acceptable. Core tests run separately from optional integration tests.
 
 ## Build and load
@@ -68,4 +70,4 @@ On Ubuntu/WSL x86-64 with LDC 1.43.0, the Pathfinder reference test compared all
 
 On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, L-BFGS, BFGS and Newton each optimized the correlated normal from `(2, -1)` to within `3e-4` of zero in each coordinate. Laplace sampling from each result returned the Hessian `[-2, 1, 1, -1]` within absolute tolerance `1e-6`. Both Laplace calls returned identical draws for seed 987. The C fixture also checked the default null pointer and returned four distinguishable entries through the opt-in buffer.
 
-Ubuntu/WSL x86-64 used GCC 13.3, GNU Make 4.3 and LDC 1.43.0. Windows x64 used LDC 1.43.0 with a MinGW-built model. Both returned shape `[1, 4000, 8]` and theta mean 2.476691555006 and sample standard deviation 1.009324489816. Python TinyStan 0.3.3 agreed on the same Linux binary. The integration acceptance bounds are statistical; these observed values are specific to the tested configurations. Windows DMD 2.114.0 also passed unit tests and the real-model integration suite using those same native model binaries. The C probe exercises the callback ABI and rejects incompatible and incomplete libraries. Hosted CI, macOS and GDC require separate validation.
+Ubuntu/WSL x86-64 used GCC 13.3, GNU Make 4.3 and LDC 1.43.0. Windows x64 used LDC 1.43.0 with a MinGW-built model. Both returned shape `[1, 4000, 8]` and theta mean 2.476691555006 and sample standard deviation 1.009324489816. Python TinyStan 0.3.3 agreed on the same Linux binary. The integration acceptance bounds are statistical; these observed values are specific to the tested configurations. Windows DMD 2.114.0 also passed unit tests and the real-model integration suite using those same native model binaries. The C probe exercises the callback ABI and rejects incompatible and incomplete libraries. The [release checklist](release-checklist.md) records current hosted CI and minimum-frontend coverage. macOS and GDC remain unqualified.
