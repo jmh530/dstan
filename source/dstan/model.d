@@ -308,7 +308,8 @@ struct Model
         If calculateLp is false, ordinary draws after the first min(draws, elboDraws)
         have NaN in lp__.
     Throws: Exception for a closed model, a path count other than one, invalid settings,
-        overflow or an unexpected draw count. StanException on upstream failure.
+        overflow, an unexpected draw count or a computed target density in a row that
+        should omit it. StanException on upstream failure.
     */
     Draws pathfinder(PathfinderOptions options) @safe
     {
@@ -350,6 +351,14 @@ struct Model
         if (storage[count - names.length + 2] != options.pathId ||
             (storage.length > count && !isNaN(storage[count + 2])))
             throw new Exception("Pathfinder returned an unexpected number of draws");
+        if (!options.calculateLp && draws > options.elboDraws)
+        {
+            // Recovery can append ELBO rows with computed target densities even
+            // when the total count matches. Ordinary additional rows have NaN.
+            for (size_t i = size_t(options.elboDraws) * names.length + 1; i < count; i += names.length)
+                if (!isNaN(storage[i]))
+                    throw new Exception("Pathfinder returned an unexpected target density after the ELBO draws");
+        }
         return Draws(storage[0 .. count], names, [size_t(1), size_t(draws), names.length]);
     }
 

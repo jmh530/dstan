@@ -95,7 +95,7 @@ Each path estimates the evidence lower bound (ELBO) using `options.elboDraws` sa
 
 Use `options.initRadius` for the random initialization radius (default 2). The five convergence tolerances have the same names and defaults as in the optimization table below. `options.maxIterations` bounds the L-BFGS iterations per path (default 1,000). `options.refresh` defaults to zero for quiet operation. A positive interval enables progress reports. `options.threads` defaults to one and accepts a positive count or `-1` for the available cores.
 
-If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. When the replay produces exactly the requested count, the returned draws can include repeated parameter values from that recovery.
+If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. With `calculateLp = false`, it also rejects a computed target density after the ELBO draws. A replay that satisfies the available output checks can still return repeated parameter values.
 
 ## Optimization
 

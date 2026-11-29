@@ -1,6 +1,7 @@
 /* Model fixture for checking the arguments DStan passes through the C ABI. */
 #define TINYSTAN_EXPORT
 #include "tinystan.h"
+#include <math.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -93,6 +94,7 @@ TINYSTAN_PUBLIC int tinystan_pathfinder(
     for (int i = 0; i < draws; ++i) {
         int init_code = init == NULL ? 0 : strcmp(init, "{\"adapt\":1}") == 0 ? 1 : -1;
         double row[] = {seed, i, id, alpha, history, init_code};
+        if (!calculate_lp && i >= elbo) row[1] = NAN;
         if (init && !strcmp(init, "{\"bad_id\":true}") && i == draws - 1) row[2] = 0;
         memcpy(out + (size_t)i * 6, row, sizeof(row));
     }

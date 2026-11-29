@@ -517,6 +517,27 @@ private void checkPathfinderControls(ref Model model)
     }
 }
 
+private void checkPathfinderRecovery(string library, string[] dirs)
+{
+    import std.exception : collectExceptionMsg;
+    import std.format : format;
+    PathfinderOptions options;
+    options.seed = 321;
+    options.initialValues = [`{"x":2}`];
+    options.elboDraws = 4;
+    options.draws = 8;
+    options.calculateLp = false;
+    auto model = Model(library, `{"trigger":1e10}`, 1, dirs);
+    auto ordinary = model.pathfinder(options);
+    const trigger = ordinary[0, options.elboDraws, 3];
+    foreach (i; 0 .. options.elboDraws)
+        assert(abs(ordinary[0, i, 3] - trigger) >= 1e-12);
+    // Reject the first additional draw. Stan replays all four ELBO rows and reports success.
+    auto failing = Model(library, format(`{"trigger":%.17g}`, trigger), 1, dirs);
+    assert(collectExceptionMsg(failing.pathfinder(options)) ==
+        "Pathfinder returned an unexpected target density after the ELBO draws");
+}
+
 private void checkLaplaceHessian(ref Model model)
 {
     OptimizeOptions options;
@@ -710,6 +731,7 @@ void main(string[] args)
     auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
     checkPathfinder(second, correlated);
     checkPathfinderControls(correlated);
+    checkPathfinderRecovery(compileModel(buildPath(root, "pathfinder_recovery.stan")), dirs);
     checkLaplaceHessian(correlated);
     checkOptimizerHistory(correlated);
     checkOptimizerTolerances(correlated);
