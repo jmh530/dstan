@@ -106,10 +106,21 @@ TINYSTAN_PUBLIC int tinystan_optimize(
     double *out, size_t count, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
     int probe_step = init && strcmp(init, "{\"step\":true}") == 0;
-    if (count != 5 || id != 1 || init_radius != 2.0 ||
+    if (count != 5) return 1;
+    if (init && !strcmp(init, "{\"stream\":true}")) {
+        double settings[] = {id, init_radius, refresh, threads, algorithm};
+        memcpy(out, settings, sizeof(settings));
+        return 0;
+    }
+    if (init && !strcmp(init, "{\"tolerances\":true}")) {
+        double tolerances[] = {tol_obj, tol_rel_obj, tol_grad, tol_rel_grad, tol_param};
+        memcpy(out, tolerances, sizeof(tolerances));
+        return 0;
+    }
+    if (id != 1 || init_radius != 2.0 ||
         (!probe_step && algorithm != newton && alpha != 0.001) || tol_obj != 1e-12 ||
         tol_rel_obj != 1e4 || tol_grad != 1e-8 || tol_rel_grad != 1e7 ||
-        tol_param != 1e-8 || refresh != 0 || threads != 1)
+        tol_param != 1e-8 || refresh != 0 || (threads != 1 && !(init == NULL && threads == 2)))
         return 1;
     out[0] = jacobian;
     out[1] = algorithm; /* Echo the C enum through the diagnostic slot. */
@@ -126,8 +137,8 @@ TINYSTAN_PUBLIC int tinystan_laplace_sample(
     int draws, bool jacobian, bool calculate_lp, int refresh, int threads,
     double *out, size_t count, double *hessian, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
-    if (!mode || json || !calculate_lp || refresh != 0 || threads != 1 ||
-        (hessian != NULL) != (model->num_free_params == 2) ||
+    if ((mode == NULL) == (json == NULL) || (json && strcmp(json, "{\"adapt\":1}")) ||
+        (hessian && model->num_free_params != 2) ||
         count != (size_t)draws * 5) return 1;
     if (hessian) {
         const double entries[] = {1, 2, 3, 4};
@@ -136,7 +147,12 @@ TINYSTAN_PUBLIC int tinystan_laplace_sample(
     for (int i = 0; i < draws; ++i) {
         out[5 * i] = seed;
         out[5 * i + 1] = jacobian;
-        memcpy(out + 5 * i + 2, mode, 3 * sizeof(double));
+        if (mode) memcpy(out + 5 * i + 2, mode, 3 * sizeof(double));
+        else {
+            out[5 * i + 2] = calculate_lp;
+            out[5 * i + 3] = refresh;
+            out[5 * i + 4] = threads;
+        }
     }
     return 0;
 }

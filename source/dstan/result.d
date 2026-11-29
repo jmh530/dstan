@@ -1,12 +1,56 @@
 /// Shape and storage of inference results in TinyStan's native order.
 module dstan.result;
 
+/// Reason Stan 2.39.0 wrote a final optimizer row. Named reasons use Stan's numeric codes.
+enum OptimizationTermination
+{
+    unknown,                     /// Missing or unrecognized final-row code.
+    parameterChange = 10,        /// Absolute parameter change met its tolerance.
+    objectiveChange = 20,        /// Absolute objective change met its tolerance.
+    relativeObjectiveChange = 21, /// Relative objective change met its tolerance.
+    gradientNorm = 30,           /// The gradient norm met its absolute tolerance.
+    relativeGradient = 31,       /// The relative gradient norm met its tolerance.
+    iterationLimit = 40,         /// Reached the iteration limit and returned the last iterate.
+}
+
 /// Final optimizer output, usable after closing the model.
 struct OptimizationResult
 {
     double[] values;           /// One D-owned row, in the same order as names.
     immutable(string)[] names; /// lp__, converged__, then flattened model output names.
     bool jacobian;             /// Parameter-transform adjustment used to optimize the objective.
+
+    /**
+    Interpret the raw stopping code from the second column of the optimizer row.
+    Returns: An OptimizationTermination reason, or unknown for a missing or unrecognized
+        code. The original numeric code remains available in values[1] when present.
+    */
+    @property OptimizationTermination termination() const @safe pure nothrow @nogc
+    {
+        import std.traits : EnumMembers;
+        if (values.length > 1)
+            foreach (reason; EnumMembers!OptimizationTermination)
+                if (values[1] == reason) return reason;
+        return OptimizationTermination.unknown;
+    }
+    ///
+    unittest
+    {
+        auto result = OptimizationResult([-3.0, 40.0, 2.5], ["lp__", "converged__", "theta"]);
+        assert(result.termination == OptimizationTermination.iterationLimit);
+        assert(result.values[1] == 40);
+    }
+    unittest
+    {
+        OptimizationResult result;
+        assert(result.termination == OptimizationTermination.unknown);
+        result.values = [0.0, 0.0];
+        foreach (code; [double.nan, -1.0, 0.5, 41.0])
+        {
+            result.values[1] = code;
+            assert(result.termination == OptimizationTermination.unknown);
+        }
+    }
 }
 
 /// D-owned Laplace draws and curvature at the supplied optimizer mode.

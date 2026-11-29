@@ -133,6 +133,28 @@ struct OptimizeOptions
     OptimizationAlgorithm algorithm = OptimizationAlgorithm.lbfgs; /// Optimizer, defaulting to L-BFGS.
     int maxHistorySize = 5;   /// Maximum number of inverse-Hessian updates retained by L-BFGS. Must be positive for L-BFGS. Ignored by BFGS and Newton.
     double initialStepSize = 0.001; /// Finite, positive initial line-search step size for L-BFGS and BFGS. Ignored by Newton.
+    uint rngId = 1;           /// Positive random stream ID for initialization and generated quantities.
+    double initRadius = 2;    /// Finite nonnegative radius for random initialization on the unconstrained scale.
+    // Newton uses a fixed stopping rule and ignores all five tolerances.
+    double objectiveTolerance = 1e-12;         /// Finite positive tolerance for absolute objective change (BFGS and L-BFGS).
+    double relativeObjectiveTolerance = 1e4;   /// Finite positive relative objective tolerance, in units of double.epsilon (BFGS and L-BFGS).
+    double gradientTolerance = 1e-8;           /// Finite positive tolerance for the gradient norm (BFGS and L-BFGS).
+    double relativeGradientTolerance = 1e7;    /// Finite positive relative gradient tolerance, in units of double.epsilon (BFGS and L-BFGS).
+    double parameterTolerance = 1e-8;          /// Finite positive tolerance for the norm of the unconstrained parameter change (BFGS and L-BFGS).
+    /// Zero suppresses progress. Positive values set the BFGS/L-BFGS interval.
+    /// Negative values enable other messages. Newton logs each iteration for any nonzero value.
+    int refresh = 0;
+    int threads = 1;          /// Requested Stan thread count, positive or -1 for available cores.
+}
+
+/// Settings for draws around a mode of the selected log objective.
+struct LaplaceOptions
+{
+    int draws = 1000;         /// Positive number of independent approximate draws.
+    uint seed = 1;            /// Seed for approximate draws and generated quantities.
+    bool calculateLp = true;  /// Evaluate log_p__ for each draw. False leaves that column NaN.
+    int refresh = 0;          /// Positive progress interval in draws. Zero disables ordinary logging.
+    int threads = 1;          /// Requested Stan thread count. Use -1 for available cores.
 }
 
 private void checkInitialStepSize(double step) @safe
@@ -352,7 +374,12 @@ struct Model
     */
     OptimizationResult optimize(OptimizeOptions options = OptimizeOptions.init) @safe
     {
+        import std.math : isFinite;
         if (!handle) throw new Exception("Closed Stan model");
+        if (!options.rngId) throw new Exception("Optimization RNG ID must be positive");
+        if (!isFinite(options.initRadius) || options.initRadius < 0)
+            throw new Exception("Initialization radius must be finite and nonnegative");
+        if (options.threads == 0 || options.threads < -1) throw new Exception("Invalid Stan thread count");
         if (options.maxIterations <= 0) throw new Exception("Optimization iteration limit must be positive");
         if (options.algorithm != OptimizationAlgorithm.lbfgs && options.algorithm != OptimizationAlgorithm.bfgs &&
             options.algorithm != OptimizationAlgorithm.newton)
@@ -360,7 +387,14 @@ struct Model
         if (options.algorithm == OptimizationAlgorithm.lbfgs && options.maxHistorySize <= 0)
             throw new Exception("L-BFGS history size must be positive");
         if (options.algorithm != OptimizationAlgorithm.newton)
+        {
             checkInitialStepSize(options.initialStepSize);
+            const double[5] tolerances = [options.objectiveTolerance, options.relativeObjectiveTolerance,
+                options.gradientTolerance, options.relativeGradientTolerance, options.parameterTolerance];
+            foreach (tol; tolerances)
+                if (!isFinite(tol) || tol <= 0)
+                    throw new Exception("Optimization tolerances must be finite and positive");
+        }
         // Eigen's Newton solve requires a nonempty Hessian. Stan 2.39.0
         // stores its largest row offset, (p - 1) * p, in a signed int.
         const p = numFreeParams;
@@ -390,10 +424,13 @@ struct Model
         int status;
         synchronized (typeid(Model))
         {
-            status = lib.optimize(handle, buffers.inits, options.seed, 1, 2.0,
+            version (Windows)
+                if (options.threads != 1) lib.retainSamplingRuntime();
+            status = lib.optimize(handle, buffers.inits, options.seed, options.rngId, options.initRadius,
                 cast(TinyStanOptimizationAlgorithm) options.algorithm, options.maxIterations,
-                options.jacobian, options.maxHistorySize, options.initialStepSize, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
-                0, 1, buffers.output, output.length, &error);
+                options.jacobian, options.maxHistorySize, options.initialStepSize, options.objectiveTolerance,
+                options.relativeObjectiveTolerance, options.gradientTolerance, options.relativeGradientTolerance,
+                options.parameterTolerance, options.refresh, options.threads, buffers.output, output.length, &error);
         }
         if (status || error) fail(error, "TinyStan optimization failed");
     }
@@ -413,7 +450,41 @@ struct Model
     */
     Draws laplaceSample(const OptimizationResult mode, int draws = 1000, uint seed = 1) @safe
     {
-        return laplaceAllocated(mode, draws, seed, false).draws;
+        return laplaceSample(mode, LaplaceOptions(draws, seed));
+    }
+
+    /**
+    Params:
+        mode = Complete optimizer row for the same model and data, at a mode with a
+            negative-definite Hessian. Its Jacobian setting selects the log objective.
+            Keep its storage readable and unchanged during the call.
+        options = Draw count, seed, target log-density calculation, progress and threads.
+    Returns: D-owned Draws of shape [1, options.draws, columns] with zero warmup.
+        log_p__ is NaN when calculateLp is false. log_q__ and the constrained model outputs follow.
+    Throws: Exception for a closed model, incompatible row, invalid options or dimensions.
+        StanException on upstream failure.
+    */
+    Draws laplaceSample(const OptimizationResult mode, LaplaceOptions options) @safe
+    {
+        return laplaceAllocated(mode, mode.jacobian, options, false).draws;
+    }
+
+    /**
+    Params:
+        modeJson = In-memory JSON object with all parameters on the constrained scale for
+            this model and data. Supply a mode with a negative-definite Hessian for the
+            selected log objective. Transformed parameters and generated quantities are unnecessary.
+        jacobian = Include the parameter-transform log Jacobian in the objective.
+        options = Draw count (1000), seed (one), target log-density calculation (enabled),
+            progress interval (zero) and requested thread count (one).
+    Returns: D-owned Draws of shape [1, options.draws, columns] with zero warmup.
+        Rows contain log_p__ (NaN when calculateLp is false), log_q__ and constrained model outputs.
+    Throws: Exception for a closed model, invalid object text, options or dimensions.
+        StanException if Stan cannot parse or transform the mode, or sampling fails.
+    */
+    Draws laplaceSample(string modeJson, bool jacobian, LaplaceOptions options = LaplaceOptions.init) @safe
+    {
+        return laplaceAllocated(modeJson, jacobian, options, false).draws;
     }
 
     /**
@@ -433,55 +504,101 @@ struct Model
     LaplaceResult laplaceSampleWithHessian(const OptimizationResult mode, int draws = 1000,
                                            uint seed = 1) @safe
     {
-        return laplaceAllocated(mode, draws, seed, true);
+        return laplaceSampleWithHessian(mode, LaplaceOptions(draws, seed));
     }
 
-    private LaplaceResult laplaceAllocated(const OptimizationResult mode, int draws,
-                                           uint seed, bool saveHessian) @safe
+    /**
+    Params:
+        mode = Complete optimizer row for the same model and data, at a mode with a
+            negative-definite Hessian. Its Jacobian setting selects the log objective.
+            Keep its storage readable and unchanged during the call.
+        options = Draw count, seed, target log-density calculation, progress and threads.
+    Returns: LaplaceResult with the same draws as laplaceSample and a D-owned column-major
+        [numFreeParams, numFreeParams] Hessian of the log objective in unconstrained coordinates.
+    Throws: Exception for a closed model, incompatible row, invalid options or dimensions.
+        StanException on upstream failure.
+    */
+    LaplaceResult laplaceSampleWithHessian(const OptimizationResult mode, LaplaceOptions options) @safe
+    {
+        return laplaceAllocated(mode, mode.jacobian, options, true);
+    }
+
+    /**
+    Params:
+        modeJson = In-memory JSON object containing all constrained parameter values at a mode
+            of the selected objective for this model and data. The Hessian must be negative definite.
+        jacobian = Include the parameter-transform log Jacobian in the objective.
+        options = Draw count (1000), seed (one), target log-density calculation (enabled),
+            progress interval (zero) and requested thread count (one).
+    Returns: LaplaceResult with the same draws as laplaceSample and a D-owned column-major
+        [numFreeParams, numFreeParams] Hessian of the log objective in unconstrained coordinates.
+    Throws: Exception for a closed model, invalid object text, options or dimensions.
+        StanException if Stan cannot parse or transform the mode, or sampling fails.
+    */
+    LaplaceResult laplaceSampleWithHessian(string modeJson, bool jacobian,
+                                           LaplaceOptions options = LaplaceOptions.init) @safe
+    {
+        return laplaceAllocated(modeJson, jacobian, options, true);
+    }
+
+    private LaplaceResult laplaceAllocated(Mode)(Mode mode, bool jacobian, LaplaceOptions options,
+                                                 bool saveHessian) @safe
     {
         if (!handle) throw new Exception("Closed Stan model");
         auto outputs = columns[diagnostics.length .. $];
-        const first = optimizerDiagnostics.length;
-        if (mode.names.length != first + outputs.length || mode.values.length != mode.names.length ||
-            mode.names[0 .. first] != optimizerDiagnostics || mode.names[first .. $] != outputs)
-            throw new Exception("Laplace mode must contain the complete optimizer row for this model");
+        const(double)[] center;
+        string json;
+        static if (is(Mode : string)) json = checkedJsonObject(mode);
+        else
+        {
+            const first = optimizerDiagnostics.length;
+            if (mode.names.length != first + outputs.length || mode.values.length != mode.names.length ||
+                mode.names[0 .. first] != optimizerDiagnostics || mode.names[first .. $] != outputs)
+                throw new Exception("Laplace mode must contain the complete optimizer row for this model");
+            center = mode.values[first .. $];
+            if (cast(size_t) center.ptr % double.alignof)
+                throw new Exception("Misaligned Laplace mode");
+        }
         // Stan 2.39.0 accesses draw_vec(0) when emitting the first constrained output.
         if (!outputs.length) throw new Exception("Laplace sampling requires a model output");
-        if (draws <= 0 || mode.names.length > size_t.max / double.sizeof / draws)
+        static immutable string[] prefix = ["log_p__", "log_q__"];
+        const draws = options.draws;
+        if (draws <= 0 || prefix.length + outputs.length > size_t.max / double.sizeof / draws)
             throw new Exception("Invalid Laplace draw buffer dimensions");
+        if (options.threads == 0 || options.threads < -1) throw new Exception("Invalid Stan thread count");
         if (numFreeParams > int.max ||
             (numFreeParams && numFreeParams > size_t.max / double.sizeof / numFreeParams))
             throw new Exception("Laplace Hessian exceeds supported dimensions");
-        auto center = mode.values[first .. $];
-        if (cast(size_t) center.ptr % double.alignof)
-            throw new Exception("Misaligned Laplace mode");
-        static immutable string[] prefix = ["log_p__", "log_q__"];
         auto names = prefix ~ outputs;
         auto values = new double[names.length * draws];
         double[] hessian;
         if (saveHessian && numFreeParams) hessian = new double[numFreeParams * numFreeParams];
-        runLaplace(center, mode.jacobian, draws, seed, values, hessian);
+        runLaplace(center, json, jacobian, options, values, hessian);
         return LaplaceResult(Draws(values, names, [size_t(1), cast(size_t) draws, names.length]), hessian);
     }
 
     // TinyStan 0.3.3 copies the full flattened model width from center, including
     // generated quantities. The fresh output holds exactly draws complete rows.
     // The optional Hessian buffer holds exactly numFreeParams squared doubles.
-    // All pointers stay rooted through the synchronous call. TinyStan retains none.
-    private void runLaplace(scope const(double)[] center, bool jacobian, int draws,
-                            uint seed, scope double[] output, scope double[] hessian) @trusted
+    // Alternatively TinyStan parses a NUL-terminated in-memory JSON object and
+    // calls transform_inits. Exactly one input pointer is non-null. All pointers
+    // stay rooted through the synchronous call. TinyStan retains none.
+    private void runLaplace(scope const(double)[] center, string json, bool jacobian, LaplaceOptions options,
+                            scope double[] output, scope double[] hessian) @trusted
     {
         import core.memory : GC;
-        struct Buffers { const(double)* center; double* output; double* hessian; }
-        auto buffers = Buffers(center.ptr, output.ptr, hessian.ptr);
+        struct Buffers { const(double)* center; const(char)* json; double* output; double* hessian; }
+        auto buffers = Buffers(center.ptr, json.length ? json.toStringz : null, output.ptr, hessian.ptr);
         GC.addRange(&buffers, buffers.sizeof);
         scope(exit) GC.removeRange(&buffers);
         TinyStanError* error;
         int status;
         synchronized (typeid(Model))
         {
-            status = lib.laplace(handle, buffers.center, null, seed, draws, jacobian,
-                true, 0, 1, buffers.output, output.length, buffers.hessian, &error);
+            version (Windows)
+                if (options.threads != 1) lib.retainSamplingRuntime();
+            status = lib.laplace(handle, buffers.center, buffers.json, options.seed, options.draws, jacobian,
+                options.calculateLp, options.refresh, options.threads, buffers.output, output.length, buffers.hessian, &error);
         }
         if (status || error) fail(error, "TinyStan Laplace sampling failed");
     }

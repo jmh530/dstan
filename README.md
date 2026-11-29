@@ -19,7 +19,7 @@ double firstTheta = fit[0, 0, 7];
 
 Chains and threads both default to one. Chain IDs start at `settings.firstChainId` (default one) and increase by one. With the same seed and initialization, giving a standalone chain its original ID reproduces its RNG stream. The last ID must fit in a positive 32-bit unsigned integer. Set `settings.refresh` to a positive iteration interval for Stan progress messages. Zero keeps progress output off. A negative value enables TinyStan's informational and warning messages while suppressing iteration reports.
 
-Set the desired thread count on the first inference call using a model library. Optimization requests one thread. TinyStan 0.3.3 initializes a persistent Stan thread pool, so a later request can leave the original limit in effect. Use a fresh process when you need a different limit. A threaded build accepts a positive count or `-1` for the available cores.
+Set the desired thread count on the first inference call using a model library. TinyStan 0.3.3 initializes a persistent Stan thread pool, so a later request can leave the original limit in effect. Use a fresh process when you need a different limit. A threaded build accepts a positive count or `-1` for the available cores.
 
 Set `settings.saveWarmup = true` to include warmup draws. Within each chain, `fit.savedWarmup` is the index of the first posterior row. With 1,000 warmup iterations and the settings above, the shape is `[2, 5000, 8]` and posterior rows start at index 1,000.
 
@@ -112,7 +112,19 @@ L-BFGS is the default. Set `options.algorithm` to `OptimizationAlgorithm.bfgs` o
 
 `options.initialStepSize` sets the first step L-BFGS or BFGS tries during line search. It defaults to `0.001` and must be finite and positive for those algorithms. Newton ignores this setting.
 
-The defaults use seed one, random initialization and at most 2,000 iterations. Set `options.maxIterations` to change the limit. The first two values are the log objective and Stan's numeric termination code. Code 40 means the iteration limit was reached and the row contains the last iterate. The remaining entries are flattened constrained outputs, including transformed parameters and generated quantities.
+Optimization defaults to seed one, RNG stream ID one and at most 2,000 iterations. Set `options.rngId` to select a positive stream ID and `options.initRadius` to set the random initialization radius on the unconstrained scale (default `2.0`). A radius of zero initializes unspecified coordinates at zero. `options.threads` defaults to one. Set `options.refresh` to a positive interval for BFGS or L-BFGS iteration reports. Zero suppresses progress. Newton uses a fixed reporting cadence whenever logging is enabled.
+
+The first two entries of `mode.values` are the log objective and Stan's numeric termination code. Inspect `mode.termination` to find which stopping criterion was met. For example, `OptimizationTermination.iterationLimit` (code 40) means the row contains the last iterate after `maxIterations`. The remaining entries are flattened constrained outputs, including transformed parameters and generated quantities.
+
+For BFGS and L-BFGS, the following finite, positive tolerances control termination. Stan scales both relative tolerance settings by double-precision machine epsilon. Newton uses its own fixed objective-change criterion and ignores these five settings.
+
+| Optimizer setting | Default |
+| --- | ---: |
+| `objectiveTolerance` | `1e-12` |
+| `relativeObjectiveTolerance` | `1e4` |
+| `gradientTolerance` | `1e-8` |
+| `relativeGradientTolerance` | `1e7` |
+| `parameterTolerance` | `1e-8` |
 
 By default, optimization finds a mode of the density on the constrained parameter scale. Set `options.jacobian = true` to include the log Jacobian of the transformation from unconstrained to constrained parameters. For a positive `theta ~ lognormal(0, 1)`, the default returns `theta` near `exp(-1)`. With the adjustment, the density of `log(theta)` has its mode at zero, so the returned `theta` is near one. Both runs report parameters on their original constrained scale.
 
@@ -127,9 +139,20 @@ assert(approx.names == ["log_p__", "log_q__", "theta"]);
 double firstTheta = approx[0, 0, 2];
 ```
 
-The defaults are 1,000 draws and seed one. The leading dimension is one for compatibility with `Draws`. Each row starts with the unnormalized target and approximation log densities, followed by the model outputs. Laplace sampling requests one thread and requires memory quadratic in the number of unconstrained parameters for Stan's dense Hessian.
+The defaults are 1,000 draws, seed one and one requested thread. The leading dimension is one for compatibility with `Draws`. Each row starts with the unnormalized target and approximation log densities, followed by the model outputs. Stan's dense Hessian requires memory quadratic in the number of unconstrained parameters.
 
-Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the same draws in `fit.draws` and a D-owned Hessian in `fit.hessian`. With `p = model.numFreeParams`, this is a `p × p` matrix in column-major order. Entry `fit.hessian[column * p + row]` is the second derivative of the log objective at the mode with respect to unconstrained coordinates `row` and `column`. The objective includes the parameter-transform Jacobian adjustment when `mode.jacobian` is true. Only this opt-in call allocates the additional D matrix.
+If you already know the mode, pass an in-memory JSON object containing the model's constrained parameters and an explicit Jacobian setting. For the normal model with `mu = 2.5`:
+
+```d
+LaplaceOptions settings;
+settings.draws = 100;
+settings.calculateLp = false;
+auto approx = model.laplaceSample(`{"theta":2.5}`, false, settings);
+```
+
+With `calculateLp = false`, Stan skips evaluating the target log density at each draw. The `log_p__` column contains NaN and `log_q__` still contains the approximation log density. JSON modes require no transformed parameters or generated quantities. The caller must supply a mode for the receiving model, data and chosen objective. Both mode forms accept `LaplaceOptions`, including `seed`, `threads` and `refresh`.
+
+Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the same draws in `fit.draws` and a D-owned Hessian in `fit.hessian`. With `p = model.numFreeParams`, this is a `p × p` matrix in column-major order. Entry `fit.hessian[column * p + row]` is the second derivative of the log objective at the mode with respect to unconstrained coordinates `row` and `column`. The objective includes the parameter-transform Jacobian adjustment when the optimizer result or explicit JSON-mode argument selects it. Only this opt-in call allocates the additional D matrix.
 
 ## Viewing draws with Mir
 
