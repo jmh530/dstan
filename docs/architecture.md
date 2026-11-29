@@ -62,7 +62,7 @@ Adaptive NUTS uses dual averaging for step size and a window schedule for diagon
 
 ## Validation record
 
-On Ubuntu/WSL with LDC 1.43.0 and TinyStan 0.3.3, chains 7 and 8 matched the same chains run individually and matched TinyStan Python across all saved warmup and posterior rows with an explicit adaptation schedule. Reused buffers matched the allocating API for unit, diagonal and dense metrics.
+On Ubuntu/WSL with LDC 1.43.0 and TinyStan 0.3.3, chains 7 and 8 matched the same chains run individually and matched TinyStan Python across all saved warmup and posterior rows with an explicit adaptation schedule. Reused buffers matched the allocating API for unit, diagonal and dense metrics on Ubuntu/WSL and native Windows x64 with the same LDC release. Both platforms passed the C ABI checks for individual arguments and missing adaptation state.
 
 The Ubuntu/WSL two-path integration compared 40 draws per path, in within-path order, across all 18 columns with TinyStan Python 0.3.3. With one valid initialization and one invalid vector shape, the native service returned success and DStan reported the missing path's zero rows. The Windows and Ubuntu/WSL x86-64 ABI probes used LDC 1.43.0 and checked interleaved path IDs, misbalanced counts with a correct total, and invalid IDs.
 

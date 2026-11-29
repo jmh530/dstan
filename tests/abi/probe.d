@@ -171,7 +171,7 @@ private void checkNutsSettings(ref Model model)
     assertThrown(model.requiredCount(s));
     s.firstChainId = 1;
     s.refresh = -1;
-    assertThrown(model.requiredCount(s));
+    enforce(model.sample(s)[0, 0, 7] == -1);
     s.refresh = 0;
     foreach (invalid; [0.0, -1.0, double.nan, double.infinity])
     {

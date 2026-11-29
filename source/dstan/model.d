@@ -17,7 +17,7 @@ enum Metric
 /// NUTS settings. Warmup is discarded by default.
 struct SampleOptions
 {
-    uint seed = 1;       /// Sampling RNG seed. Chain IDs start at one.
+    uint seed = 1;       /// Sampling RNG seed. Each chain ID selects its own stream.
     int warmup = 1000;   /// Warmup iterations per chain, including when adaptation is disabled.
     int draws = 1000;    /// Post-warmup draws per chain.
     int chains = 1;      /// Positive number of chains in a single TinyStan call.
@@ -58,7 +58,7 @@ struct SampleOptions
     uint initBuffer = 75;     /// Initial fast adaptation iterations for diagonal and dense metrics.
     uint termBuffer = 50;     /// Final fast adaptation iterations for diagonal and dense metrics.
     uint window = 25;         /// Initial slow adaptation interval width for diagonal and dense metrics.
-    int refresh = 0;          /// Progress interval in iterations. Zero disables progress output.
+    int refresh = 0;          /// Positive iteration-report interval. Zero silences ordinary progress output. Negative values enable other Stan messages only.
 
     private void checkAdaptation() const @safe
     {
@@ -532,7 +532,6 @@ struct Model
         if (options.adapt) options.checkAdaptation();
         if (!options.firstChainId || (options.chains > 0 && options.chains - 1 > uint.max - options.firstChainId))
             throw new Exception("Chain IDs must fit in the positive unsigned-int range");
-        if (options.refresh < 0) throw new Exception("Progress refresh interval must be nonnegative");
         // Stan 2.39.0 silently ignores 1.0. Revisit the exclusive upper bound
         // when updating Stan: https://github.com/stan-dev/stan/issues/3462
         if (!(options.stepSizeJitter >= 0 && options.stepSizeJitter < 1))
