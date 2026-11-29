@@ -36,6 +36,9 @@ if mode == "serial":
         np.testing.assert_allclose(draws, approx.data, rtol=1e-10, atol=1e-10)
 
     correlated = tinystan.Model(str(Path(library).with_name("correlated_model.so")))
+    first_step = model.optimize({"mu": 2.5}, init={"theta": -2}, seed=321, num_threads=1,
+                                num_iterations=1, init_alpha=0.25)
+    np.testing.assert_allclose(np.fromfile(prefix + ".opt-initial-step"), first_step.data, rtol=1e-10, atol=1e-10)
     history_one = correlated.optimize({}, init={"x": [2, -1]}, max_history_size=1, seed=1, num_threads=1)
     np.testing.assert_allclose(np.fromfile(prefix + ".opt-history-one"), history_one.data, rtol=1e-10, atol=1e-10)
 
@@ -46,12 +49,13 @@ if mode == "serial":
     assert path.data.shape == (100, 18)
     np.testing.assert_allclose(np.fromfile(prefix + ".pathfinder").reshape(path.data.shape),
                                path.data, rtol=1e-10, atol=1e-10)
-    for source, suffix, history, columns in [
-        (structured, ".multi-pathfinder", 5, 18),
-        (correlated, ".pathfinder-history-one", 1, 5),
+    for source, suffix, history, initial_step, columns in [
+        (structured, ".multi-pathfinder", 5, 0.001, 18),
+        (correlated, ".pathfinder-history-one", 1, 0.001, 5),
+        (correlated, ".pathfinder-initial-step", 1, 0.25, 5),
     ]:
         multi = source.pathfinder({}, inits=[{"x": [2, -1]}, {"x": [-1, 2]}], seed=321,
-                                  num_paths=2, num_draws=40, max_history_size=history,
+                                  num_paths=2, num_draws=40, max_history_size=history, init_alpha=initial_step,
                                   psis_resample=False, num_threads=1)
         actual = np.fromfile(prefix + suffix).reshape(80, columns)
         for path_id in (1, 2):

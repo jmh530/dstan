@@ -72,6 +72,7 @@ struct PathfinderOptions
     uint seed = 1;            /// Seed for Pathfinder and generated quantities.
     const(string)[] initialValues; /// Zero JSON objects, one shared object, or one per path.
     int maxHistorySize = 5;   /// Positive maximum number of L-BFGS inverse-Hessian updates retained per path.
+    double initialStepSize = 0.001; /// Finite, positive initial line-search step size for each path.
 }
 
 /// Algorithm used to find a mode of the selected log objective.
@@ -91,6 +92,14 @@ struct OptimizeOptions
     bool jacobian = false;    /// Include the parameter-transform log Jacobian in the objective. Outputs remain on the constrained scale.
     OptimizationAlgorithm algorithm = OptimizationAlgorithm.lbfgs; /// Optimizer, defaulting to L-BFGS.
     int maxHistorySize = 5;   /// Maximum number of inverse-Hessian updates retained by L-BFGS. Must be positive for L-BFGS. Ignored by BFGS and Newton.
+    double initialStepSize = 0.001; /// Finite, positive initial line-search step size for L-BFGS and BFGS. Ignored by Newton.
+}
+
+private void checkInitialStepSize(double step) @safe
+{
+    import std.math : isFinite;
+    if (!isFinite(step) || step <= 0)
+        throw new Exception("Initial line-search step size must be finite and positive");
 }
 
 private string checkedJsonObject(string json) @safe
@@ -215,8 +224,8 @@ struct Model
     Run one or more Pathfinder approximations with target log densities and no resampling.
     Params:
         options = Path count, draws per path, RNG seed, optional constrained initial values
-            and L-BFGS history size per path. Defaults to one path, 1000 draws, seed one
-            and a history of five updates. Requests one thread.
+            and L-BFGS settings for each path. Defaults to one path, 1000 draws, seed one,
+            a history of five updates and an initial line-search step size of 0.001. Requests one thread.
     Returns: D-owned Draws of shape [1, paths * draws, columns] with zero warmup.
         Rows retain TinyStan's write order. Column path__ identifies the one-based path.
     Throws: Exception for a closed model, invalid settings, overflow or unexpected per-path
@@ -231,6 +240,7 @@ struct Model
         if (draws <= 0) throw new Exception("Pathfinder draw count must be positive");
         if (options.paths <= 0) throw new Exception("Pathfinder path count must be positive");
         if (options.maxHistorySize <= 0) throw new Exception("Pathfinder history size must be positive");
+        checkInitialStepSize(options.initialStepSize);
         if (options.initialValues.length > 1 && options.initialValues.length != options.paths)
             throw new Exception("Supply zero, one shared, or one initial-value object per Pathfinder path");
         auto inits = encodeInitialValues(options.initialValues, lib.separator);
@@ -287,7 +297,7 @@ struct Model
             version (Windows)
                 if (options.paths > 1) lib.retainSamplingRuntime();
             status = lib.pathfinder(handle, options.paths, buffers.inits, options.seed, 1, 2.0, options.draws,
-                options.maxHistorySize, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
+                options.maxHistorySize, options.initialStepSize, 1e-12, 1e4, 1e-8, 1e7, 1e-8, 1000, pathfinderElboDraws, 1000,
                 true, false, 0, 1, buffers.output, storage.length, &error);
         }
         if (status || error) fail(error, "TinyStan Pathfinder failed");
@@ -309,6 +319,8 @@ struct Model
             throw new Exception("Invalid optimization algorithm");
         if (options.algorithm == OptimizationAlgorithm.lbfgs && options.maxHistorySize <= 0)
             throw new Exception("L-BFGS history size must be positive");
+        if (options.algorithm != OptimizationAlgorithm.newton)
+            checkInitialStepSize(options.initialStepSize);
         // Eigen's Newton solve requires a nonempty Hessian. Stan 2.39.0
         // stores its largest row offset, (p - 1) * p, in a signed int.
         const p = numFreeParams;
@@ -340,7 +352,7 @@ struct Model
         {
             status = lib.optimize(handle, buffers.inits, options.seed, 1, 2.0,
                 cast(TinyStanOptimizationAlgorithm) options.algorithm, options.maxIterations,
-                options.jacobian, options.maxHistorySize, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
+                options.jacobian, options.maxHistorySize, options.initialStepSize, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
                 0, 1, buffers.output, output.length, &error);
         }
         if (status || error) fail(error, "TinyStan optimization failed");

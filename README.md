@@ -70,6 +70,8 @@ The defaults are 1,000 draws, seed one and a random start. The call requests one
 
 Use `PathfinderOptions` to configure one or more paths. Supply zero initial-value objects for random starts, one shared object, or one object per path. Set `options.maxHistorySize` to control how many L-BFGS inverse-Hessian updates each path retains. It defaults to five and must be positive.
 
+`options.initialStepSize` sets the first step each path tries during line search. It defaults to `0.001` and must be finite and positive.
+
 ```d
 PathfinderOptions options;
 options.paths = 2;
@@ -99,6 +101,8 @@ double thetaAtMode = mode.values[2];
 L-BFGS is the default. Set `options.algorithm` to `OptimizationAlgorithm.bfgs` or `OptimizationAlgorithm.newton` to select another optimizer. Each returns the same named row for use with Laplace sampling. Newton requires 1 to 46,341 unconstrained parameters. Its dense Hessian can exhaust available memory at smaller sizes.
 
 `options.maxHistorySize` controls how many recent inverse-Hessian updates L-BFGS retains. It defaults to five and must be positive for L-BFGS. A smaller history uses less memory. BFGS and Newton ignore this setting.
+
+`options.initialStepSize` sets the first step L-BFGS or BFGS tries during line search. It defaults to `0.001` and must be finite and positive for those algorithms. Newton ignores this setting.
 
 The defaults use seed one, random initialization and at most 2,000 iterations. Set `options.maxIterations` to change the limit. The first two values are the log objective and Stan's numeric termination code. Code 40 means the iteration limit was reached and the row contains the last iterate. The remaining entries are flattened constrained outputs, including transformed parameters and generated quantities.
 
