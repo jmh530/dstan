@@ -557,6 +557,21 @@ void main(string[] args)
     checkOptimizerHistory(correlated);
     auto positive = Model(compileModel(buildPath(root, "lognormal.stan")), "{}", 1, dirs);
     checkOptimizerJacobian(positive);
+    {
+        import std.exception : collectExceptionMsg;
+        import std.algorithm.mutation : move;
+        auto original = Model(compileModel(buildPath(root, "improper.stan")), "{}", 1, dirs);
+        auto improper = move(original);
+        original.close();
+        SampleOptions shortRun;
+        shortRun.draws = 2;
+        shortRun.warmup = 10;
+        shortRun.saveWarmup = true;
+        auto reused = new double[improper.requiredCount(shortRun)];
+        reused[] = 0.0;
+        assert(collectExceptionMsg(improper.sampleInto(reused, shortRun)) ==
+            "Stan did not write all requested draws for every chain");
+    }
     // TBB keeps the first pool size. Start a new process to exercise two threads.
     import std.file : thisExePath;
     auto parallel = execute([thisExePath(), "--parallel", normal] ~ dirs);

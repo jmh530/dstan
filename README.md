@@ -176,6 +176,8 @@ Adjust the shell path to your Git installation. With the portable toolchain's de
 
 ## Validation and licensing
 
+The loader requires both TinyStan 0.3.3 and embedded Stan 2.39.0. DStan's buffer limits and checks for incomplete native output are qualified against this pair. When a NUTS chain returns without writing its final requested draw, DStan raises an exception, including for reused caller-provided storage. A failed call may have written part of that storage.
+
 On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, both paths of a two-path run matched TinyStan Python across all 18 columns. A run with an invalid start for path two reported zero of its 40 requested draws. The multi-path ABI probe also passed on native Windows x64 with LDC 1.43.0.
 
 On Ubuntu/WSL x86-64 with LDC 1.43.0 and TinyStan 0.3.3, the single-path Pathfinder integration test compared all 100 draws from the structured model with TinyStan Python using the same compiled library and seed.
@@ -184,4 +186,4 @@ The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified modes
 
 The normal-model fixture targets a posterior mean of 2.5 and standard deviation of 1. Integration checks both allocation paths, multiple loaded models, generated quantities, diagnostics, loader errors and resource lifetimes. The optional Python 0.3.3 reference compares the same compiled model and settings. Commands for the ABI fixtures and Python comparison are in the [CI workflow](.github/workflows/test.yml).
 
-Original DStan code is pending maintainer license selection. The two upstream C headers retain TinyStan's [BSD-3-Clause notice](source/dstan/internal/TinyStan-LICENSE.txt). See the [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md) for implementation limits and future work.
+Original DStan code is pending maintainer license selection. The two upstream C headers retain TinyStan's [BSD-3-Clause notice](source/dstan/internal/TinyStan-LICENSE.txt). See the [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [v0.1.0 release checklist](docs/release-checklist.md).

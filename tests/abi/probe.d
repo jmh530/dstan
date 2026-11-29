@@ -244,6 +244,19 @@ private void checkSampling(string[] paths)
     double[1] backing;
     options.initialInverseMetric = backing[0 .. 0];
     auto defaults = model.sample(options);
+    auto incomplete = options;
+    incomplete.initialValues = [`{"skip_first":true}`];
+    enum incompleteDraws = "Stan did not write all requested draws for every chain";
+    foreach (draws; [1, 2])
+    {
+        incomplete.draws = draws;
+        enforce(collectExceptionMsg(model.sample(incomplete)) == incompleteDraws);
+        auto reused = new double[model.requiredCount(incomplete) + 1];
+        reused[] = 0.0;
+        reused[$-1] = 123;
+        enforce(collectExceptionMsg(model.sampleInto(reused, incomplete)) == incompleteDraws);
+        enforce(reused[$-1] == 123);
+    }
     checkMultiPathfinder(model);
     enforce(defaults[0, 0, 9] == diagonal, "Expected diagonal metric by default");
     foreach (i, metric; [Metric.unit, Metric.diagonal, Metric.dense])
@@ -270,6 +283,14 @@ private void checkSampling(string[] paths)
         "Stan did not return a valid final step size for every chain",
         "Expected the unwritten second-chain step size to be rejected");
     auto oversized = Model(paths[0], `{"oversized":true}`);
+    auto wide = Model(paths[0], `{"free":2147483648}`);
+    foreach (metric; [Metric.unit, Metric.diagonal, Metric.dense])
+    {
+        auto settings = options;
+        settings.metric = metric;
+        enforce(collectExceptionMsg(wide.requiredCount(settings)) ==
+            "NUTS parameter count exceeds TinyStan signed-int limits");
+    }
     selected.algorithm = OptimizationAlgorithm.newton;
     enforce(oversized.optimize(selected).values[1] == newton); // Last valid Newton row offset at 46,341.
     assertThrown(oversized.requiredCount(options)); // Dense at 46,341 free parameters.
@@ -366,7 +387,14 @@ void main(string[] args)
         assert(check(diagonal, size_t.max, uint.max, &callback));
         assert(observed);
     });
-    foreach (i, expected; ["Expected TinyStan 0.3.3", "tinystan_stan_version"])
+    alias SetPatch = extern(C) void function(int);
+    withSymbol!SetPatch(args[2], "dstan_set_stan_patch", (setPatch) {
+        import std.exception : collectExceptionMsg;
+        setPatch(1);
+        scope(exit) setPatch(0);
+        enforce(collectExceptionMsg(Model(args[2])) == "Expected Stan 2.39.0, got 2.39.1");
+    });
+    foreach (i, expected; ["Expected TinyStan 0.3.3", "tinystan_separator_char"])
     {
         try
         {

@@ -2,6 +2,12 @@
 #define TINYSTAN_EXPORT
 #include "tinystan.h"
 
+static int stan_patch;
+TINYSTAN_PUBLIC void dstan_set_stan_patch(int patch) { stan_patch = patch; }
+TINYSTAN_PUBLIC void tinystan_stan_version(int *major, int *minor, int *patch) {
+    *major = 2; *minor = 39; *patch = stan_patch;
+}
+
 TINYSTAN_PUBLIC void tinystan_api_version(int *major, int *minor, int *patch) {
     *major = 0;
     *minor = 3;
