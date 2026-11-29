@@ -103,7 +103,7 @@ TINYSTAN_PUBLIC int tinystan_optimize(
     double *out, size_t count, TinyStanError **err) {
     if (on_entry && on_entry(probe_context, true)) return 1;
     if (count != 5 || id != 1 || init_radius != 2.0 ||
-        history != 5 || alpha != 0.001 || tol_obj != 1e-12 ||
+        alpha != 0.001 || tol_obj != 1e-12 ||
         tol_rel_obj != 1e4 || tol_grad != 1e-8 || tol_rel_grad != 1e7 ||
         tol_param != 1e-8 || refresh != 0 || threads != 1)
         return 1;
@@ -111,7 +111,8 @@ TINYSTAN_PUBLIC int tinystan_optimize(
     out[1] = algorithm; /* Echo the C enum through the diagnostic slot. */
     out[2] = seed;
     out[3] = iterations;
-    out[4] = init == NULL ? 0 : strcmp(init, "{\"adapt\":1}") == 0 ? 1 : -1;
+    /* With random initialization, echo the history size in the last slot. */
+    out[4] = init == NULL ? history : strcmp(init, "{\"adapt\":1}") == 0 ? 1 : -1;
     return 0;
 }
 

@@ -35,6 +35,10 @@ if mode == "serial":
         draws = np.fromfile(prefix + suffix.replace(".opt-", ".laplace-")).reshape(approx.data.shape)
         np.testing.assert_allclose(draws, approx.data, rtol=1e-10, atol=1e-10)
 
+    correlated = tinystan.Model(str(Path(library).with_name("correlated_model.so")))
+    history_one = correlated.optimize({}, init={"x": [2, -1]}, max_history_size=1, seed=1, num_threads=1)
+    np.testing.assert_allclose(np.fromfile(prefix + ".opt-history-one"), history_one.data, rtol=1e-10, atol=1e-10)
+
     structured = tinystan.Model(str(Path(library).with_name("structured_model.so")))
     path = structured.pathfinder({}, inits={"x": [2, -1]}, seed=321, num_paths=1,
                                  num_draws=100, calculate_lp=True, psis_resample=False, num_threads=1)

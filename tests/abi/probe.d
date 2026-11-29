@@ -143,7 +143,20 @@ private void checkSampling(string[] paths)
     enforce(collectExceptionMsg(noParams.pathfinder()) == "Unsupported Pathfinder parameter count");
     auto mode = model.optimize();
     enforce(mode.names == ["lp__", "converged__", "adapt", "delta", "metric"]);
-    enforce(mode.values == [0, cast(int) lbfgs, 1, 2000, 0], "Wrong C ABI optimizer defaults");
+    enforce(mode.values == [0, cast(int) lbfgs, 1, 2000, 5], "Wrong C ABI optimizer defaults");
+    OptimizeOptions history;
+    history.maxHistorySize = 9;
+    enforce(model.optimize(history).values[4] == 9, "Wrong C ABI L-BFGS history size");
+    foreach (invalid; [0, -1])
+    {
+        history.maxHistorySize = invalid;
+        enforce(collectExceptionMsg(model.optimize(history)) == "L-BFGS history size must be positive");
+    }
+    foreach (algorithm; [OptimizationAlgorithm.bfgs, OptimizationAlgorithm.newton])
+    {
+        history.algorithm = algorithm;
+        enforce(model.optimize(history).values[1] == cast(int) algorithm);
+    }
     OptimizeOptions optimization;
     optimization.seed = 123;
     optimization.maxIterations = 17;
