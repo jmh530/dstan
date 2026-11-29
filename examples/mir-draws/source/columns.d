@@ -1,7 +1,6 @@
 module columns;
 
 import dstan;
-import std.exception : enforce;
 
 /**
 Params:
@@ -15,12 +14,8 @@ Throws: Exception if the name is absent.
 auto posteriorColumn(Draws fit, size_t chain, string name)
 {
     import mir.ndslice : sliced;
-    import std.algorithm.searching : countUntil;
-
-    auto column = fit.names.countUntil(name);
-    enforce(column >= 0, "Unknown draw column: " ~ name);
     auto draws = fit.values.sliced(fit.shape);
-    return draws[chain, fit.savedWarmup .. $, cast(size_t) column];
+    return draws[chain, fit.savedWarmup .. $, fit.columnIndex(name)];
 }
 
 unittest

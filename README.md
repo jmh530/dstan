@@ -13,8 +13,7 @@ settings.chains = 2;
 settings.threads = 2;
 auto fit = model.sample(settings);
 assert(fit.shape == [2, 4000, 8]);
-assert(fit.names[7] == "theta");
-double firstTheta = fit[0, 0, 7];
+double firstTheta = fit[0, 0, "theta"];
 ```
 
 Chains and threads both default to one. Chain IDs start at `settings.firstChainId` (default one) and increase by one. With the same seed and initialization, giving a standalone chain its original ID reproduces its RNG stream. The last ID must fit in a positive 32-bit unsigned integer. Set `settings.refresh` to a positive iteration interval for Stan progress messages. Zero keeps progress output off. A negative value enables TinyStan's informational and warning messages while suppressing iteration reports.
@@ -107,7 +106,7 @@ options.seed = 321;
 options.initialValues = `{"theta": -2}`;
 auto mode = model.optimize(options);
 assert(mode.names == ["lp__", "converged__", "theta"]);
-double thetaAtMode = mode.values[2];
+double thetaAtMode = mode["theta"];
 ```
 
 L-BFGS is the default. Set `options.algorithm` to `OptimizationAlgorithm.bfgs` or `OptimizationAlgorithm.newton` to select another optimizer. Each returns the same named row for use with Laplace sampling. Newton requires 1 to 46,341 unconstrained parameters. Its dense Hessian can exhaust available memory at smaller sizes.
@@ -157,6 +156,21 @@ auto approx = model.laplaceSample(`{"theta":2.5}`, false, settings);
 With `calculateLp = false`, Stan skips evaluating the target log density at each draw. The `log_p__` column contains NaN and `log_q__` still contains the approximation log density. JSON modes require no transformed parameters or generated quantities. The caller must supply a mode for the receiving model, data and chosen objective. Both mode forms accept `LaplaceOptions`, including `seed`, `threads` and `refresh`.
 
 Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the same draws in `fit.draws` and a D-owned Hessian in `fit.hessian`. With `p = model.numFreeParams`, this is a `p × p` matrix in column-major order. Entry `fit.hessian[column * p + row]` is the second derivative of the log objective at the mode with respect to unconstrained coordinates `row` and `column`. The objective includes the parameter-transform Jacobian adjustment when the optimizer result or explicit JSON-mode argument selects it. Only this opt-in call allocates the additional D matrix.
+
+## Reading draws by name
+
+`Draws` uses zero-based chain and saved-row indices. Look up an exact flattened name with `fit.columnIndex("grid.2.1")`, or read one value with `fit[chain, row, "grid.2.1"]`. The lookup scans the names in output order and throws for an absent name. For repeated positional reads, look up the column once.
+
+```d
+// Take a view of theta in the second chain of the NUTS example above.
+auto theta = fit.posteriorColumn(1, "theta");
+assert(theta.length == settings.draws);
+double firstPosteriorTheta = theta[0];
+```
+
+`chainValues(chain)`, `warmupValues(chain)` and `posteriorValues(chain)` return flat slices of consecutive rows, each with `fit.shape[2]` columns. A named posterior column is a strided Phobos range. These views share the draw buffer, remain usable after `Model.close()`, and allow writes through mutable results. A chain with no saved warmup has an empty warmup slice.
+
+Construct a result over an existing D buffer with `Draws(values, names, shape, savedWarmup)`. Construction checks the dimensions, name count and warmup boundary. The four descriptors are read-only. To replace a descriptor, assign a newly constructed `Draws`. Element writes such as `fit.values[i] = x` still update the shared storage.
 
 ## Viewing draws with Mir
 

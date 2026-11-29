@@ -366,6 +366,7 @@ private void checkOptimization(ref Model normal, ref Model structured)
     auto fit = normal.optimize(options);
     assert(fit.names == ["lp__", "converged__", "theta"]);
     assert(fit.values.length == 3 && abs(fit.values[2] - 2.5) < 1e-6);
+    assert(fit["theta"] == fit.values[2]);
     auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
     if (prefix.length) write(prefix ~ ".opt-normal", fit.values);
     auto approx = normal.laplaceSample(fit, 4000, 987);
@@ -774,6 +775,28 @@ void main(string[] args)
     assert(abs(mean - 2.5) < 0.1 && abs(sd - 1) < 0.1);
     checkMetrics(second);
     checkAdaptationResults(second);
+    SampleOptions shortFit;
+    shortFit.chains = 2;
+    shortFit.warmup = 30;
+    shortFit.draws = 4;
+    shortFit.saveWarmup = true;
+    auto structuredFit = second.sample(shortFit);
+    auto column = structuredFit.posteriorColumn(1, "grid.2.1");
+    second.close();
+    assert(column.length == shortFit.draws && structuredFit.columnIndex("grid.2.1") == 11);
+    auto width = structuredFit.names.length;
+    auto chain = structuredFit.chainValues(1);
+    auto warmup = structuredFit.warmupValues(1);
+    auto posterior = structuredFit.posteriorValues(1);
+    assert(warmup.ptr == chain.ptr && warmup.length == shortFit.warmup * width);
+    assert(posterior.ptr == &chain[warmup.length] && posterior.length == shortFit.draws * width);
+    foreach (i; 0 .. column.length)
+    {
+        assert(column[i] == 21 && &column[i] == &posterior[i * width + 11]);
+        assert(structuredFit[1, shortFit.warmup + i, "points.2.3"] == 203);
+    }
+    column[1] = -21;
+    assert(structuredFit[1, shortFit.warmup + 1, 11] == -21);
     auto reopened = Model(normal, `{"mu":1}`, 1, dirs);
     assert(reopened.names == result.names);
     writefln("shape=%s mean=%.12f sd=%.12f", result.shape, mean, sd);
