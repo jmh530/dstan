@@ -89,6 +89,7 @@ struct OptimizeOptions
     int maxIterations = 2000; /// Positive iteration limit. Stan may stop earlier on convergence.
     bool jacobian = false;    /// Include the parameter-transform log Jacobian in the objective. Outputs remain on the constrained scale.
     OptimizationAlgorithm algorithm = OptimizationAlgorithm.lbfgs; /// Optimizer, defaulting to L-BFGS.
+    int maxHistorySize = 5;   /// Maximum number of inverse-Hessian updates retained by L-BFGS. Must be positive for L-BFGS. Ignored by BFGS and Newton.
 }
 
 private string checkedJsonObject(string json) @safe
@@ -303,6 +304,8 @@ struct Model
         if (options.algorithm != OptimizationAlgorithm.lbfgs && options.algorithm != OptimizationAlgorithm.bfgs &&
             options.algorithm != OptimizationAlgorithm.newton)
             throw new Exception("Invalid optimization algorithm");
+        if (options.algorithm == OptimizationAlgorithm.lbfgs && options.maxHistorySize <= 0)
+            throw new Exception("L-BFGS history size must be positive");
         // Eigen's Newton solve requires a nonempty Hessian. Stan 2.39.0
         // stores its largest row offset, (p - 1) * p, in a signed int.
         const p = numFreeParams;
@@ -334,7 +337,7 @@ struct Model
         {
             status = lib.optimize(handle, buffers.inits, options.seed, 1, 2.0,
                 cast(TinyStanOptimizationAlgorithm) options.algorithm, options.maxIterations,
-                options.jacobian, 5, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
+                options.jacobian, options.maxHistorySize, 0.001, 1e-12, 1e4, 1e-8, 1e7, 1e-8,
                 0, 1, buffers.output, output.length, &error);
         }
         if (status || error) fail(error, "TinyStan optimization failed");

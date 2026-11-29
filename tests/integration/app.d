@@ -407,6 +407,19 @@ private void checkLaplaceHessian(ref Model model)
     }
 }
 
+private void checkOptimizerHistory(ref Model model)
+{
+    import std.file : write;
+    OptimizeOptions options;
+    options.initialValues = `{"x":[2,-1]}`;
+    options.maxHistorySize = 1;
+    auto fit = model.optimize(options);
+    assert(fit.names == ["lp__", "converged__", "x.1", "x.2"]);
+    assert(abs(fit.values[2]) < 1e-5 && abs(fit.values[3]) < 1e-5);
+    auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
+    if (prefix.length) write(prefix ~ ".opt-history-one", fit.values);
+}
+
 private void checkOptimizerJacobian(ref Model model)
 {
     import std.file : write;
@@ -529,6 +542,7 @@ void main(string[] args)
     checkPathfinder(second);
     auto correlated = Model(compileModel(buildPath(root, "correlated.stan")), "{}", 1, dirs);
     checkLaplaceHessian(correlated);
+    checkOptimizerHistory(correlated);
     auto positive = Model(compileModel(buildPath(root, "lognormal.stan")), "{}", 1, dirs);
     checkOptimizerJacobian(positive);
     // TBB keeps the first pool size. Start a new process to exercise two threads.
