@@ -11,7 +11,8 @@ void main(string[] args)
     options.draws = 4000;
     auto result = model.sample(options);
     writeln(result.shape, " ", result.names);
+    auto theta = result.posteriorColumn(0, "theta");
     double sum = 0;
-    foreach (i; 0 .. options.draws) sum += result[0, i, 7];
-    writeln("Posterior mean of theta: ", sum / options.draws);
+    foreach (value; theta) sum += value;
+    writeln("Posterior mean of theta: ", sum / theta.length);
 }

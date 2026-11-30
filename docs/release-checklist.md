@@ -53,8 +53,16 @@ Estimate from `58d797a`: **six substantive PRs**, including the Windows fix. Eac
 
 ## Windows loader milestone
 
-The implementation at `d141964` on `fix/windows-model-paths` passed the fresh-process regression that failed on master. Real models also loaded from a path with spaces using forward-slash model and dependency paths. Both native Windows and Ubuntu/WSL passed core units at DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0, plus the LDC ABI and real-model suites. Linux passed both same-binary Python comparisons and both SIGINT cases. Native Windows passed the four Ctrl+C/Ctrl+Break cases and the separately packaged Mir example test. These are local results. Hosted qualification of this change follows publication of the branch.
+Merged in [PR #32](https://github.com/jmh530/dstan/pull/32) at `5f1bf3a`. All five [PR checks](https://github.com/jmh530/dstan/actions/runs/46309438251) passed, including the Windows ABI probe for explicit DLL directories. Native Windows core units passed on the merged checkout with LDC 1.43.0.
+
+The implementation at `d141964` on `fix/windows-model-paths` passed the fresh-process regression that failed on master. Real models also loaded from a path with spaces using forward-slash model and dependency paths. Both native Windows and Ubuntu/WSL passed core units at DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0, plus the LDC ABI and real-model suites. Linux passed both same-binary Python comparisons and both SIGINT cases. Native Windows passed the four Ctrl+C/Ctrl+Break cases and the separately packaged Mir example test.
 
 Follow-up review identified a coverage gap in the Windows ABI job. Its probe now loads an isolated model using an explicit forward-slash DLL directory, checks the loaded runtime's path and verifies that loading fails without the directory both before and after the successful call. The updated ABI probe passed locally on native Windows x64 with LDC 1.43.0.
 
-Native result invariants and named access are next. Five planned milestones follow the loader fix. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
+## Native results milestone
+
+The maintainer approved read-only `Draws` descriptors with writable numerical elements. Construction checks the layout once. Exact flattened-name lookup, chain and warmup/posterior slices, and strided posterior columns share the existing D storage. Scalar named access also covers optimizer rows. The real-model regression checks the second chain's warmup boundary and a named matrix column's stride and write-through behavior after model closure.
+
+Both native Windows and Ubuntu/WSL passed core units with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC passed the TinyStan 0.3.3 ABI, real-model and optional Mir tests on both platforms. The Linux serial and parallel runs matched the same-library Python reference. Independent review identified constructor regressions for stack-backed and immutable draws. The corrected constructors passed DIP1000 caller checks on all three Windows compilers. DMD 2.114.0 rejected attempts to return views of local arrays or the shape of a local descriptor.
+
+Native D input encoding is next. Four planned milestones follow native results. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
