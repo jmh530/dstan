@@ -5,7 +5,7 @@ DStan runs Stan inference inside a D process. It can compile a Stan source file 
 ```d
 import dstan;
 
-auto model = Model(compileModel("normal.stan"), `{"mu": 2.5}`, 123);
+auto model = Model(compileModel("normal.stan"), toStanJson(["mu": 2.5]), 123);
 SampleOptions settings;
 settings.seed = 321;
 settings.draws = 4000;  // post-warmup draws per chain
@@ -62,6 +62,29 @@ Set `settings.stepSizeJitter` to vary the step size between trajectories. The de
 Set `settings.maxTreeDepth` to cap tree growth for each NUTS transition. It accepts integers from `1` through `31` and defaults to `10`. A full depth-31 transition uses `2^31 - 1` leapfrog steps, the largest count Stan 2.39.0 can represent in its signed 32-bit counter. The sampler can stop earlier. The `treedepth__` diagnostic reports the depth reached on each transition.
 
 To reuse storage, allocate `new double[model.requiredCount(settings)]` and pass the slice to `model.sampleInto(buffer, settings)`. The returned count is measured in doubles. To reuse a compiled model, pass the path to its `_model.so` directly to `Model`. Model construction and sampling have separate seeds. The defaults use seed one for each.
+
+## Native D input
+
+`toStanJson` turns a struct or a string-keyed associative array into an in-memory JSON object. Pass the result as model data, an initial value or a constrained Laplace mode. For model variables of different types, use a struct with public instance fields named after the variables.
+
+```d
+struct RegressionData
+{
+    int N;
+    double[][] X;
+    double[] y;
+}
+auto data = RegressionData(2, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], [0.5, 1.5]);
+auto dataJson = toStanJson(data);
+SampleOptions options;
+options.initialValues = [toStanJson(["beta": [0.0, 0.0, 0.0]])];
+```
+
+Supply a matrix as an array of rows. The example writes a 2 × 3 matrix with first row `[1.0,2.0,3.0]`. Static and dynamic arrays can be nested and must be rectangular. A null D slice encodes as an empty array. Every numeric leaf must be a built-in integer in the signed 32-bit range, a `bool` (written as 0 or 1), or a finite `float` or `double`. For Stan tuples or special strings representing nonfinite values, use an explicit JSON object. [Stan JSON format](https://mc-stan.org/docs/cmdstan-guide/json_apdx.html)
+
+Associative-array keys must be valid UTF-8 without embedded NUL. The encoder escapes JSON metacharacters and control characters. Use the variable names from the Stan program. The model validates its required data, declared dimensions and constraints.
+
+For a Stan parameter declared as `vector[2] x`, initialize both elements with `options.initialValues = [toStanJson(["x": [-2.0, 3.0]])];`. The flattened names `x.1` and `x.2` label output columns. Stan can silently ignore those keys in an initialization object and use its default initialization for `x`.
 
 ## Pathfinder
 
