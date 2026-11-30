@@ -207,7 +207,7 @@ Run the layout test with `dub test --root=examples/mir-draws`. To sample the nor
 
 During sampling, catch `StanException` and check `category == 2` to recognize a user interrupt. Local integration tests sent SIGINT on Ubuntu/WSL and programmatically generated Ctrl+C and Ctrl+Break events in private native Windows consoles. For each event, single-chain and parallel two-chain runs restored the application's prior handler and allowed another run on the same model. The Python interrupt test driver builds a test model in a temporary directory and runs each case in a child process with a timeout. Use a writable temporary path without spaces, as for other TinyStan builds.
 
-## Build and run on Linux
+## Build the D library
 
 Use DUB and an ImportC-capable compiler with D frontend 2.112.0 or later and its C preprocessor. DStan imports the TinyStan header directly. Ordinary library builds and unit tests need only that D toolchain.
 
@@ -215,6 +215,24 @@ Use DUB and an ImportC-capable compiler with D frontend 2.112.0 or later and its
 dub build
 dub test
 ```
+
+## Use DStan from your own DUB project
+
+With `dstan/` and your application directory side by side, put the following `dub.json` in the application directory.
+
+```json
+{
+    "name": "stan-example",
+    "targetType": "executable",
+    "dependencies": {"dstan": {"path": "../dstan"}}
+}
+```
+
+Copy the example to `source/app.d` and the model to `normal.stan` in your application. Run `dub build --arch=x86_64 --skip-registry=all` from that directory. The path dependency supplies `import dstan`, including the TinyStan C headers. [Example source](examples/normal/app.d) · [Normal model](tests/models/normal.stan)
+
+After setting up TinyStan as described below, run `dub run --arch=x86_64 -- normal.stan` in the application directory. On native Windows, use `dub run --arch=x86_64 -- normal.stan $tbb $mingw` to pass the two DLL directories. The example closes the model before computing the mean of the named posterior column.
+
+## Build and run on Linux
 
 For model compilation install GNU Make, a C++17 toolchain, and the **complete** `tinystan-0.3.3.tar.gz` release asset. Extract it to a writable directory and point `TINYSTAN` at the directory containing `Makefile`, `src/version.hpp` and the bundled `stan/lib/stan_math` tree. GitHub's automatic source archives omit the submodules. On first use Make uses `curl` to fetch stanc3 if the executable is missing. Use whitespace-free paths for compilation because the tagged recipes interpolate paths into shell commands. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 
@@ -264,6 +282,8 @@ Adjust the shell path to your Git installation. With the portable toolchain's de
 ## Validation and licensing
 
 Core unit tests passed on Ubuntu/WSL x86-64 and native Windows x64 with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. Both platforms also passed the ABI fixtures and real-model integration with LDC 1.43.0.
+
+A standalone DUB application built and sampled locally on both platforms with each of those three compilers. It uses only a path dependency on DStan, checks the error for missing model data, then reads a named posterior column after closing a successfully sampled model. With the TinyStan environment configured, run `python3 tests/consumer/run.py --compiler ldc2` on Ubuntu or `python tests/consumer/run.py --compiler ldc2 $tbb $mingw` on Windows. Use `--build-only` for the D-only build on either platform.
 
 The loader requires both TinyStan 0.3.3 and embedded Stan 2.39.0. DStan's buffer limits and checks for incomplete native output are qualified against this pair. When a NUTS chain returns without writing its final requested draw, DStan raises an exception, including for reused caller-provided storage. A failed call may have written part of that storage.
 

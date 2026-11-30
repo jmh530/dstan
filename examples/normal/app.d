@@ -10,6 +10,7 @@ void main(string[] args)
     options.seed = 321;
     options.draws = 4000;
     auto result = model.sample(options);
+    model.close();
     writeln(result.shape, " ", result.names);
     auto theta = result.posteriorColumn(0, "theta");
     double sum = 0;

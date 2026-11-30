@@ -70,6 +70,8 @@ Adaptive NUTS uses dual averaging for step size and a window schedule for diagon
 
 ## Validation record
 
+The external-consumer test creates a temporary application outside the DStan checkout with a single DUB path dependency, a fresh DUB home and registry lookup disabled. Its D build runs without `TINYSTAN` in the environment. The application then compiles a Stan source with TinyStan, checks a model-data error, samples using native D input and reads the named posterior column after releasing the model. The workflow passed locally on native Windows x64 and Ubuntu/WSL x86-64 with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0.
+
 On Ubuntu/WSL with LDC 1.43.0 and TinyStan 0.3.3, chains 7 and 8 matched the same chains run individually and matched TinyStan Python across all saved warmup and posterior rows with an explicit adaptation schedule. Reused buffers matched the allocating API for unit, diagonal and dense metrics on Ubuntu/WSL and native Windows x64 with the same LDC release. Both platforms passed the C ABI checks for individual arguments and missing adaptation state.
 
 On Ubuntu/WSL x86-64 with LDC 1.43.0, the Pathfinder reference test compared all 18 columns of 100 rows with TinyStan Python 0.3.3, including both log densities, the path ID and generated quantities. The C fixture exercises the native settings, output capacity, shared inference lock, and rejection of short and overlong results.
