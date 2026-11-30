@@ -61,8 +61,16 @@ Follow-up review identified a coverage gap in the Windows ABI job. Its probe now
 
 ## Native results milestone
 
+[PR #33](https://github.com/jmh530/dstan/pull/33) merged at `0a8d679`. Its tree matched the reviewed tip `ff76283`. All five [PR checks](https://github.com/jmh530/dstan/actions/runs/46325282284) passed, including the Linux DMD DIP1000 check. After fast-forwarding local master, the core units and DIP1000 result tests passed on native Windows with LDC 1.43.0. The completed local branch was removed.
+
 The maintainer approved read-only `Draws` descriptors with writable numerical elements. Construction checks the layout once. Exact flattened-name lookup, chain and warmup/posterior slices, and strided posterior columns share the existing D storage. Scalar named access also covers optimizer rows. The real-model regression checks the second chain's warmup boundary and a named matrix column's stride and write-through behavior after model closure.
 
 Both native Windows and Ubuntu/WSL passed core units with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC passed the TinyStan 0.3.3 ABI, real-model and optional Mir tests on both platforms. The Linux serial and parallel runs matched the same-library Python reference. Independent review identified constructor regressions for stack-backed and immutable draws. The corrected constructors passed DIP1000 caller checks on all three Windows compilers. DMD 2.114.0 rejected attempts to return views of local arrays or the shape of a local descriptor.
 
-Native D input encoding is next. Four planned milestones follow native results. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
+## Native input milestone
+
+`toStanJson` accepts a struct or string-keyed associative array for any in-memory JSON object entry point. It writes rectangular arrays in input order and rejects out-of-range integers, nonfinite numbers, malformed keys and inconsistent dimensions. Raw JSON remains available for upstream representations such as tuples.
+
+Core units passed on native Windows and Ubuntu/WSL with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. Both platforms passed the LDC ABI and real-model suites. With identical seeds, native data and distinct per-chain initial values produced the same two chains as explicit JSON. Linux also passed both same-library Python reference comparisons.
+
+Three planned milestones follow native input. Build revisions and installation are next, followed by platform and external-consumer qualification, then release packaging. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.

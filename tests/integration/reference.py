@@ -1,4 +1,5 @@
 """Compare a D integration summary to Python using the same compiled normal model."""
+import json
 import math
 import re
 import sys
@@ -12,6 +13,11 @@ library, summary, prefix, mode = sys.argv[1:]
 threads = {"serial": 1, "parallel": 2}[mode]
 model = tinystan.Model(library)
 if mode == "serial":
+    # Compare the binary64 bits so a lost negative zero is visible.
+    values = json.loads(Path(prefix + ".input-floats.json").read_text(encoding="utf-8"))["x"]
+    bits = np.fromfile(prefix + ".input-floats.bin", dtype=np.uint64)
+    np.testing.assert_array_equal(np.asarray(values).view(np.uint64), bits)
+
     fit = model.sample(
         '{"mu":2.5}', num_chains=1, seed=321, num_warmup=1000,
         num_samples=4000, num_threads=1,

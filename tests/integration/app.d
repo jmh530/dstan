@@ -36,6 +36,34 @@ private void checkIncludedSource()
     catch (Exception e) { assert(e.msg.indexOf("changed nested prior") >= 0, e.msg); }
 }
 
+private void checkNativeInput(string library, string[] dirs)
+{
+    import std.file : write;
+    auto prefix = environment.get("DSTAN_REFERENCE_DRAWS", "");
+    if (prefix.length)
+    {
+        float value = 0.1f;
+        double[] values = [-0.0, 1.0 + double.epsilon, double.max, -double.max,
+            double.min_normal, double.min_normal * double.epsilon, cast(double) value];
+        write(prefix ~ ".input-floats.json", toStanJson(["x": values]));
+        write(prefix ~ ".input-floats.bin", values);
+    }
+
+    struct Data { double mu; }
+    auto native = Model(library, toStanJson(Data(1.0 + double.epsilon)), 123, dirs);
+    auto raw = Model(library, `{"mu":1.0000000000000002}`, 123, dirs);
+    SampleOptions options;
+    options.seed = 321;
+    options.chains = 2;
+    options.warmup = 30;
+    options.draws = 8;
+    options.initialValues = [toStanJson(["theta": -0.125]), toStanJson(["theta": 1.25])];
+    auto fit = native.sample(options);
+    options.initialValues = [`{"theta":-0.125}`, `{"theta":1.25}`];
+    auto reference = raw.sample(options);
+    assert(fit.shape == [2, 8, 8] && fit.values == reference.values);
+}
+
 private void checkChains(ref Model model, int threads)
 {
     import std.file : write;
@@ -426,7 +454,7 @@ private void checkOptimization(ref Model normal, ref Model structured)
     laplace.calculateLp = false;
     foreach (invalidMode; ["{broken}", "{}"])
         assertThrown!StanException(structured.laplaceSampleWithHessian(invalidMode, false, laplace));
-    auto fromJson = structured.laplaceSampleWithHessian(`{"x":[0,0]}`, false, laplace);
+    auto fromJson = structured.laplaceSampleWithHessian(toStanJson(["x": [0, 0]]), false, laplace);
     auto fromRow = structured.laplaceSample(generated, laplace);
     assert(fromJson.draws.names == wide.names && fromJson.draws.shape == wide.shape);
     foreach (i; 0 .. laplace.draws)
@@ -695,6 +723,7 @@ void main(string[] args)
     assertThrown(Model(normal ~ ".missing", "{}", 1, dirs));
     auto model = Model(normal, `{"mu":2.5}`, 123, dirs);
     auto second = Model(structured, "{}", 123, dirs);
+    checkNativeInput(normal, dirs);
     assert(model.stanVersion == [2, 39, 0]);
     assert(model.names == ["lp__", "accept_stat__", "stepsize__", "treedepth__",
         "n_leapfrog__", "divergent__", "energy__", "theta"]);
