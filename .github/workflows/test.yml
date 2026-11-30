@@ -5,17 +5,19 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
-        dc: [dmd-2.114.0, ldc-1.43.0]
+        dc: [dmd-2.112.0, dmd-2.114.0, ldc-1.43.0]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dlang-community/setup-dlang@v2
         with:
           compiler: ${{ matrix.dc }}
-      - run: dub test
+      - run: dub test --arch=x86_64 "--compiler=${{ env.DC }}"
+      - name: Build a standalone DUB consumer without TinyStan
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/consumer/run.py --compiler "${{ env.DC }}" --build-only
       - name: Test draw views with DIP1000 lifetime checks
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
-        run: dmd -preview=dip1000 -unittest -main -run source/dstan/result.d
+        run: '"$DC" -preview=dip1000 -unittest -main -run source/dstan/result.d'
       - name: Build and test the Mir draws example
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'ldc-')
         run: |
@@ -71,3 +73,36 @@ jobs:
           done
       - name: Verify SIGINT and same-model recovery
         run: python3 tests/interrupt/run.py tests/integration/dstan-integration
+      - name: Run the standalone DUB consumer
+        run: python3 tests/consumer/run.py --compiler "$DC"
+
+  integration-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dlang-community/setup-dlang@v2
+        with:
+          compiler: ldc-1.43.0
+      - name: Install TinyStan 0.3.3 and w64devkit 2.11.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl.exe -fsSL --retry 3 -o tinystan.tar.gz https://github.com/WardBrian/tinystan/releases/download/v0.3.3/tinystan-0.3.3.tar.gz
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          tar.exe -xf tinystan.tar.gz
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          curl.exe -fsSL --retry 3 -o toolchain.7z.exe https://github.com/skeeto/w64devkit/releases/download/v2.11.0/w64devkit-x64-2.11.0.7z.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash toolchain.7z.exe).Hash -ne '54c2bb9962e8a30c8270e34c5efc3d5fee579f53087fa7d435b95fbba2af7b2b') { throw 'Unexpected w64devkit archive' }
+          7z x -y -bso0 toolchain.7z.exe
+      - name: Run native inference, interrupts and the standalone DUB consumer
+        run: |
+          $env:TINYSTAN = "$env:RUNNER_TEMP/tinystan-0.3.3"
+          $mingw = "$env:RUNNER_TEMP/w64devkit/bin"
+          $tbb = "$env:TINYSTAN/stan/lib/stan_math/lib/tbb"
+          $env:PATH = "$mingw;$env:PATH"
+          $env:MAKEFLAGS = 'SHELL=C:/Progra~1/Git/usr/bin/sh.exe O=1'
+          dub run --arch=x86_64 "--compiler=$env:DC" --root=tests/integration -- "$PWD/tests/models" $tbb $mingw
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $mingw
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/consumer/run.py --compiler $env:DC $tbb $mingw

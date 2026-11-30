@@ -77,8 +77,20 @@ Core units passed on native Windows and Ubuntu/WSL with DMD 2.112.0, DMD 2.114.0
 
 ## Build revisions and installation milestone
 
+[PR #35](https://github.com/jmh530/dstan/pull/35) merged at `cc4a675` with the same parent and tree as the reviewed commit `8375b89`. Both the [PR checks](https://github.com/jmh530/dstan/actions/runs/46347451661) and the [master run](https://github.com/jmh530/dstan/actions/runs/46349889874) passed. After fast-forwarding local master and removing the completed feature branch, a fresh build of the core unit suite passed on native Windows x64 with LDC 1.43.0.
+
 Native Windows x64 and Ubuntu/WSL x86-64 both loaded two builds of `fit.stan` from different paths in one process. Make-supplied and explicitly overridden stanc include paths selected priors with modes of −2 and 3. Both models returned their expected mode while loaded together. Both platforms also loaded a prebuilt model from a path containing spaces and reported the changed nested include on a failed rebuild.
 
 Core units passed with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0 on both platforms. The LDC ABI and real-model suites passed against TinyStan 0.3.3, including diagnostics for a missing installation and Make executable. Ubuntu passed both same-library Python reference comparisons. The interrupt fixture compiled with explicit stanc flags and recovered on the same model after SIGINT on Ubuntu and Ctrl+C and Ctrl+Break on native Windows, with one and two workers.
 
-Two planned milestones follow build revisions. Platform and external-consumer qualification is next, then release packaging. The Pathfinder release policy and original-code license still require maintainer decisions. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
+## Platform and external-consumer qualification
+
+Core units and an external DUB consumer passed locally on native Windows x64 and Ubuntu/WSL x86-64 with DMD 2.112.0 (the minimum frontend), DMD 2.114.0 and LDC 1.43.0. The consumer built with a fresh DUB home and registry lookup disabled. Each executable compiled the normal model, checked the Stan error for missing data, sampled with native D input, closed the model and read finite draws by name.
+
+The README sibling-project recipe and normal example ran under LDC on both platforms. DUB resolved only the application and DStan. The LDC ABI, real-model and interrupt suites passed on both platforms, and the Ubuntu serial and parallel Python reference comparisons passed with TinyStan 0.3.3.
+
+The CI matrix now includes the minimum compiler on both platforms. A native Windows LDC job builds TinyStan models with w64devkit, runs real-model and interrupt tests and exercises the external consumer. Ubuntu LDC also runs the consumer alongside its ABI, Python reference and SIGINT checks. Verify the new hosted jobs on the PR before marking this qualification complete.
+
+Release packaging is the remaining planned milestone. It requires maintainer decisions on the Pathfinder release policy, original-code license and package metadata. Tagging, release creation and DUB publication each require explicit authorization.
+
+After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
