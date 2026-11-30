@@ -216,7 +216,7 @@ dub build
 dub test
 ```
 
-For model compilation install GNU Make, a C++17 toolchain, and the **complete** TinyStan release archive. Extract it to a writable directory. The upstream Makefile can download stanc3 on first use. Use source and build paths without spaces for compilation. The tagged recipes interpolate those paths into shell commands. [TinyStan release archive](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
+For model compilation install GNU Make, a C++17 toolchain, and the **complete** `tinystan-0.3.3.tar.gz` release asset. Extract it to a writable directory and point `TINYSTAN` at the directory containing `Makefile`, `src/version.hpp` and the bundled `stan/lib/stan_math` tree. GitHub's automatic source archives omit the submodules. On first use Make uses `curl` to fetch stanc3 if the executable is missing. Use whitespace-free paths for compilation because the tagged recipes interpolate paths into shell commands. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 
 ```sh
 export TINYSTAN=/absolute/path/to/tinystan-0.3.3
@@ -227,9 +227,22 @@ python3 tests/interrupt/run.py tests/integration/dstan-integration
 
 `CompileOptions.root` takes precedence over `TINYSTAN`. Otherwise DStan looks in `.tinystan/tinystan-0.3.3` under your home directory (the user profile on Windows). Set `CompileOptions.make` or `MAKE` to select GNU Make. With empty `stancArgs`, compilation inherits `STANCFLAGS` from Make, including settings in `make/local`. A nonempty `stancArgs` replaces that setting. DStan supplies the TinyStan root as an include search directory by default.
 
-DStan asks Make to retranslate a model whose source contains `#`, so edits to nested Stan includes take effect on the next compilation. This also rebuilds a model containing `#` in a comment or string. Other models use upstream timestamp checks. Use a fresh build directory or rebuild affected targets after changing flags, compiler, architecture or upstream source. Keep Windows and Linux model outputs in separate directories.
+If Make cannot start, check `make --version` or set `CompileOptions.make` to the executable path. If Make starts and the build fails, DStan reports its arguments, exit status and combined compiler output. An incomplete source archive can produce `No rule to make target 'src/tinystan.d'` because the Stan Math rules generate that file. Check for `stan/lib/stan_math/make/dependencies` in the extracted release, or verify the `STAN` and `MATH` paths if you override them.
 
-On Linux, reopening a rebuilt library at the same path can still run the previous model, even after `Model.close()`. In a long-running process, build the new revision under a distinct filename and pass that path to `Model`. To reuse the original path, start a fresh process after rebuilding.
+### Rebuilding a model in a running process
+
+DStan asks Make to retranslate a model whose source contains `#`, so edits to nested Stan includes take effect on the next compilation. This also rebuilds a model containing `#` in a comment or string. Other models use Make's timestamp checks. A change to compiler flags alone can leave an existing target up to date.
+
+Give each revision a fresh source basename or stage its model sources in a fresh directory. With the two sources saved as `v1/fit.stan` and `v2/fit.stan`, the following loads both revisions in one process and enables stanc optimization for the second build.
+
+```d
+auto first = Model(compileModel("v1/fit.stan"), "{}");
+CompileOptions revised;
+revised.stancArgs = ["--O1"];
+auto second = Model(compileModel("v2/fit.stan", revised), "{}");
+```
+
+Supply revision-specific include directories with `--include-paths` in `stancArgs` or `make/local`. Use absolute paths with forward slashes since Make runs in the TinyStan installation. Keep each library at its own path while using it. Windows can lock a loaded DLL, and on Linux the loader can return an earlier model even after `Model.close()`. To rebuild and reuse the original path, exit the process first and rebuild the affected targets. Keep Windows and Linux outputs separate. When changing the C++ toolchain, architecture or flags used to build shared TinyStan dependencies, use a separately built TinyStan installation or rebuild the affected dependencies too.
 
 ## Native Windows
 

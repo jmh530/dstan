@@ -69,8 +69,16 @@ Both native Windows and Ubuntu/WSL passed core units with DMD 2.112.0, DMD 2.114
 
 ## Native input milestone
 
+[PR #34](https://github.com/jmh530/dstan/pull/34) merged at `ea02b4e` with the same tree as the reviewed commit `7c79317`. All five [PR checks](https://github.com/jmh530/dstan/actions/runs/46333865846) passed. After fast-forwarding local master and removing the completed feature branch, the core units and the decimal-comma input regression passed on native Windows with LDC 1.43.0.
+
 `toStanJson` accepts a struct or string-keyed associative array for any in-memory JSON object entry point. It writes rectangular arrays in input order and rejects out-of-range integers, nonfinite numbers, malformed keys and inconsistent dimensions. Raw JSON remains available for upstream representations such as tuples.
 
 Core units passed on native Windows and Ubuntu/WSL with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. Both platforms passed the LDC ABI and real-model suites. With identical seeds, native data and distinct per-chain initial values produced the same two chains as explicit JSON. Linux also passed both same-library Python reference comparisons.
 
-Three planned milestones follow native input. Build revisions and installation are next, followed by platform and external-consumer qualification, then release packaging. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
+## Build revisions and installation milestone
+
+Native Windows x64 and Ubuntu/WSL x86-64 both loaded two builds of `fit.stan` from different paths in one process. Make-supplied and explicitly overridden stanc include paths selected priors with modes of −2 and 3. Both models returned their expected mode while loaded together. Both platforms also loaded a prebuilt model from a path containing spaces and reported the changed nested include on a failed rebuild.
+
+Core units passed with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0 on both platforms. The LDC ABI and real-model suites passed against TinyStan 0.3.3, including diagnostics for a missing installation and Make executable. Ubuntu passed both same-library Python reference comparisons. The interrupt fixture compiled with explicit stanc flags and recovered on the same model after SIGINT on Ubuntu and Ctrl+C and Ctrl+Break on native Windows, with one and two workers.
+
+Two planned milestones follow build revisions. Platform and external-consumer qualification is next, then release packaging. The Pathfinder release policy and original-code license still require maintainer decisions. After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
