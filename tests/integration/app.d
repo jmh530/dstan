@@ -1,32 +1,50 @@
 import dstan;
-import std.exception : enforce, assertThrown;
+import std.exception : collectExceptionMsg, enforce, assertThrown;
 import std.string : indexOf;
 import std.math : abs, sqrt;
 import std.path : absolutePath, buildPath;
 import std.stdio : writefln;
 import std.process : environment, execute;
 
-private void checkIncludedSource()
+private void checkBuildRevisions(string[] dirs)
 {
-    import std.file : mkdir, rmdirRecurse, tempDir, write;
+    import std.file : copy, mkdir, rmdirRecurse, tempDir, write;
     import std.string : replace;
     import std.uuid : randomUUID;
 
-    auto dir = buildPath(tempDir, "dstan-includes-" ~ randomUUID().toString);
+    auto dir = buildPath(tempDir, "dstan-revisions-" ~ randomUUID().toString);
     version (Windows) dir = dir.replace("\\", "/");
     mkdir(dir);
     scope(exit) rmdirRecurse(dir);
-    auto source = dir ~ "/included.stan";
-    auto prior = dir ~ "/prior.stan";
+    auto source = dir ~ "/fit.stan";
+    mkdir(dir ~ "/v2");
+    auto nextSource = dir ~ "/v2/fit.stan";
     write(source, "parameters { real x; }\nmodel {\n#include outer.stan\n}\n");
-    write(dir ~ "/outer.stan", "#include prior.stan\n");
-    write(prior, "x ~ std_normal();\n");
+    copy(source, nextSource);
+    auto firstIncludes = dir ~ "/first";
+    auto nextIncludes = dir ~ "/second";
+    mkdir(firstIncludes);
+    mkdir(nextIncludes);
+    write(firstIncludes ~ "/outer.stan", "#include prior.stan\n");
+    copy(firstIncludes ~ "/outer.stan", nextIncludes ~ "/outer.stan");
+    auto prior = firstIncludes ~ "/prior.stan";
+    write(prior, "x ~ normal(-2, 1);\n");
+    write(nextIncludes ~ "/prior.stan", "x ~ normal(3, 1);\n");
     // Load a Make setting after the upstream rules without editing the installation.
     auto local = dir ~ "/flags.mk";
-    write(local, "STANCFLAGS = --include-paths=" ~ dir ~ "\n");
+    write(local, "STANCFLAGS = --include-paths=" ~ firstIncludes ~ "\n");
     CompileOptions options;
     options.makeArgs = ["-f", "Makefile", "-f", local];
-    compileModel(source, options);
+    auto first = Model(compileModel(source, options), "{}", 1, dirs);
+
+    auto nextOptions = options;
+    nextOptions.stancArgs = ["--include-paths=" ~ nextIncludes];
+    auto second = Model(compileModel(nextSource, nextOptions), "{}", 1, dirs);
+    assert(abs(second.optimize()["x"] - 3) < 1e-6);
+    assert(abs(first.optimize()["x"] + 2) < 1e-6);
+    second.close();
+    first.close();
+
     write(prior, "x ~ ; // changed nested prior\n");
     try
     {
@@ -683,10 +701,14 @@ void main(string[] args)
     }
     enforce(args.length >= 2, "Pass tests/models and optionally Windows DLL directories");
     auto root = args[1].absolutePath;
-    checkIncludedSource();
+    auto dirs = args[2 .. $];
     CompileOptions missing;
     missing.root = buildPath(root, "missing-installation");
-    assertThrown(compileModel(buildPath(root, "normal.stan"), missing));
+    auto source = buildPath(root, "normal.stan");
+    assert(collectExceptionMsg(compileModel(source, missing)).indexOf("complete TinyStan 0.3.3 release") >= 0);
+    CompileOptions missingMake;
+    missingMake.make = buildPath(root, "no-such-make");
+    assert(collectExceptionMsg(compileModel(source, missingMake)).indexOf("CompileOptions.make or MAKE") >= 0);
     try
     {
         compileModel(buildPath(root, "invalid.stan"));
@@ -698,26 +720,30 @@ void main(string[] args)
     }
     auto normal = compileModel(buildPath(root, "normal.stan"));
     auto structured = compileModel(buildPath(root, "structured.stan"));
-    auto dirs = args[2 .. $];
-    version (Windows)
     {
-        import std.algorithm.iteration : map;
-        import std.array : array;
         import std.file : copy, mkdir, rmdirRecurse, tempDir;
-        import std.string : replace;
         import std.uuid : randomUUID;
         auto dir = buildPath(tempDir, "dstan loader " ~ randomUUID().toString);
         mkdir(dir);
         scope(exit) rmdirRecurse(dir);
         auto spacedPath = buildPath(dir, "normal model.so");
         copy(normal, spacedPath);
-        // The dedicated Windows run keeps TBB outside the default DLL directories.
-        if (dirs.length) assertThrown(Model(spacedPath, `{"mu":0}`));
-        auto spaced = Model(spacedPath.replace(`\`, "/"), `{"mu":0}`, 1,
-            dirs.map!(dir => dir.replace(`\`, "/")).array);
+        auto loadDirs = dirs;
+        version (Windows)
+        {
+            import std.algorithm.iteration : map;
+            import std.array : array;
+            import std.string : replace;
+            // The dedicated Windows run keeps TBB outside the default DLL directories.
+            if (dirs.length) assertThrown(Model(spacedPath, `{"mu":0}`));
+            spacedPath = spacedPath.replace(`\`, "/");
+            loadDirs = dirs.map!(dir => dir.replace(`\`, "/")).array;
+        }
+        auto spaced = Model(spacedPath, `{"mu":0}`, 1, loadDirs);
         assert(spaced.names[$-1] == "theta");
         spaced.close();
     }
+    checkBuildRevisions(dirs);
     assertThrown!StanException(Model(normal, `{"mu":[]}`, 1, dirs));
     assertThrown(Model(normal, "bad.json", 1, dirs));
     assertThrown(Model(normal ~ ".missing", "{}", 1, dirs));

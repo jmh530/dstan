@@ -16,6 +16,8 @@ Each model library has its own addresses and allocator. Before resolving inferen
 
 Model compilation runs the upstream Makefile in its own directory and preserves combined standard output and error, status and arguments on failure. Runtime model loading works independently of source discovery. Use trusted model binaries, sources and build flags. A loaded model executes native code in the calling process.
 
+Make tracks model files by path and timestamp. It can reuse a target after a flag change. A fresh model source directory gives a revision its own translation, object and library paths while reusing compatible TinyStan dependencies. On native Windows and Ubuntu, two `fit_model.so` libraries built with different include flags in separate directories produced their respective optimizer modes while both were loaded.
+
 ## Ownership and threading
 
 `toStanJson` writes numeric fields and rectangular arrays into a D string using Phobos. Nested arrays retain their input index order, with matrices supplied by row. The encoder tracks one expected length per array dimension while writing each variable. It builds no intermediate JSON tree. TinyStan still receives and parses the completed text. The pinned Stan RapidJSON adapter forwards object keys as NUL-terminated names, so the encoder rejects NUL in a key before escaping it.
