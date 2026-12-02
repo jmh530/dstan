@@ -218,6 +218,8 @@ dub test
 
 ## Use DStan from your own DUB project
 
+Once v0.1.0 is available on the DUB registry, add `"dstan": "0.1.0"` to the `dependencies` object in your application's `dub.json` and run `dub build --arch=x86_64` to fetch and build it. During release preparation, use the local checkout recipe below. [Proposed v0.1.0 release notes](docs/releases/v0.1.0.md)
+
 With `dstan/` and your application directory side by side, put the following `dub.json` in the application directory.
 
 ```json
