@@ -71,21 +71,22 @@ if mode == "serial":
     assert np.isnan(actual[:, 0]).all() and np.isnan(external.data[:, 0]).all()
     np.testing.assert_allclose(actual[:, 1:], external.data[:, 1:], rtol=1e-10, atol=1e-10)
     path = structured.pathfinder({}, inits={"x": [2, -1]}, seed=321, num_paths=1,
-                                 num_draws=100, calculate_lp=True, psis_resample=False, num_threads=1)
+                                 num_draws=100, calculate_lp=False, psis_resample=False, num_threads=1)
     assert path.raw_parameters[:3] == ["lp_approx__", "lp__", "path__"]
     assert path.data.shape == (100, 18)
     np.testing.assert_allclose(np.fromfile(prefix + ".pathfinder").reshape(path.data.shape),
-                               path.data, rtol=1e-10, atol=1e-10)
+                               path.data, rtol=1e-10, atol=1e-10, equal_nan=True)
     for suffix, initial_step in [(".pathfinder-history-one", 0.001), (".pathfinder-initial-step", 0.25)]:
         path = correlated.pathfinder({}, inits={"x": [2, -1]}, seed=321, num_paths=1, num_draws=40,
-                                     max_history_size=1, init_alpha=initial_step, psis_resample=False, num_threads=1)
+                                     max_history_size=1, init_alpha=initial_step, calculate_lp=False,
+                                     psis_resample=False, num_threads=1)
         actual = np.fromfile(prefix + suffix).reshape(40, 5)
-        np.testing.assert_allclose(actual, path.data, rtol=1e-10, atol=1e-10)
+        np.testing.assert_allclose(actual, path.data, rtol=1e-10, atol=1e-10, equal_nan=True)
     for draws in (7, 14):
         reference = correlated.pathfinder(
             {}, seed=321, id=7, num_paths=1, num_draws=draws, num_elbo_draws=9,
             init_radius=0.5, tol_obj=1e-10, tol_rel_obj=1e3, tol_grad=1e-6, tol_rel_grad=1e5,
-            tol_param=1e-7, num_iterations=8, calculate_lp=False, psis_resample=False, num_threads=1,
+            tol_param=1e-7, num_iterations=8, calculate_lp=(draws <= 9), psis_resample=False, num_threads=1,
         )
         actual = np.fromfile(f"{prefix}.pathfinder-controls-{draws}").reshape(draws, 5)
         np.testing.assert_allclose(actual, reference.data, rtol=1e-10, atol=1e-10, equal_nan=True)

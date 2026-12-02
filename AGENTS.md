@@ -7,5 +7,5 @@
 - The supported ABI is TinyStan 0.3.3. Update both upstream headers and their notice together, compare them to the release, and validate the C probe and real models before expanding compatibility.
 - Document pointer ownership, retention and bounds before widening a trusted boundary. Preserve the upstream draw order. Keep Mir optional.
 - Keep inference, result access, data serialization and core statistics usable with native D and Phobos alone. Keep Mir dependencies in optional examples or extensions with their own DUB manifests. Test the core independently and preserve layouts that support borrowed numerical views.
-- Record verified platforms in the README and architecture notes. Keep future features in the roadmap. Original-code licensing awaits maintainer approval.
+- Record verified platforms in the README and architecture notes. Keep future features in the roadmap. License original DStan contributions under BSD-3-Clause and retain upstream notices with vendored code.
 - After an authorized post-merge cleanup, verify the integrated tree and synchronized local master, retain active work and reusable toolchains/model caches, and update the release checklist.

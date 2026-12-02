@@ -1,6 +1,8 @@
 # DStan
 
-DStan runs Stan inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from Laplace or Pathfinder approximations. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
+DStan is an independent D interface to Stan. Stan provides the inference algorithms, and TinyStan provides the C interface that DStan calls. We thank the Stan and TinyStan developers for making this work possible. Codex generated the DStan implementation under the direction of project maintainer `jmh530`.
+
+DStan runs inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from Laplace or Pathfinder approximations. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
 
 ```d
 import dstan;
@@ -96,7 +98,7 @@ assert(fit.shape == [1, 500, 4]); // normal model
 assert(fit.names == ["lp_approx__", "lp__", "path__", "theta"]);
 ```
 
-The defaults are 1,000 draws, seed one and a random start. The call requests one thread, calculates the target log density and returns the single path's draws without importance resampling. Each row contains the approximation log density, the target log density, the path ID and the flattened constrained model outputs. There are no warmup rows.
+The defaults are 1,000 draws, seed one, one thread and a random start. The call returns one path without importance resampling. By default, only the first 25 rows carry a target log density. Each row contains the approximation log density, the target log density, the path ID and the flattened constrained model outputs. There are no warmup rows.
 
 TinyStan 0.3.3 supports one Pathfinder path through DStan. Setting `options.paths` above one raises an exception before inference, including when `threads = 1`. Stan 2.39.0's multi-path writer has a [shutdown data race](https://github.com/stan-dev/stan/issues/3464) in threaded builds. [Architecture notes](docs/architecture.md#ownership-and-threading)
 
@@ -117,7 +119,7 @@ Each path estimates the evidence lower bound (ELBO) using `options.elboDraws` sa
 
 Use `options.initRadius` for the random initialization radius (default 2). The five convergence tolerances have the same names and defaults as in the optimization table below. `options.maxIterations` bounds the L-BFGS iterations per path (default 1,000). `options.refresh` defaults to zero for quiet operation. A positive interval enables progress reports. `options.threads` defaults to one and accepts a positive count or `-1` for the available cores.
 
-If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. With `calculateLp = false`, it also rejects a computed target density after the ELBO draws. A replay that satisfies the available output checks can still return repeated parameter values.
+If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. DStan also checks that `lp__` is NaN in every additional row. To preserve this check, `calculateLp` defaults to `false`, and requesting `true` when `draws > elboDraws` raises an exception before inference. When `draws <= elboDraws`, all returned rows already carry their target density. [Stan recovery issue](https://github.com/stan-dev/stan/issues/3463)
 
 ## Optimization
 
@@ -218,6 +220,8 @@ dub test
 
 ## Use DStan from your own DUB project
 
+Once v0.1.0 is available on the DUB registry, add `"dstan": "0.1.0"` to the `dependencies` object in your application's `dub.json` and run `dub build --arch=x86_64` to fetch and build it. During release preparation, use the local checkout recipe below. [Proposed v0.1.0 release notes](docs/releases/v0.1.0.md)
+
 With `dstan/` and your application directory side by side, put the following `dub.json` in the application directory.
 
 ```json
@@ -293,4 +297,6 @@ The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified modes
 
 The normal-model fixture targets a posterior mean of 2.5 and standard deviation of 1. Integration checks both allocation paths, multiple loaded models, generated quantities, diagnostics, loader errors and resource lifetimes. The optional Python 0.3.3 reference compares the same compiled model and settings. Commands for the ABI fixtures and Python comparison are in the [CI workflow](.github/workflows/test.yml).
 
-Original DStan code is pending maintainer license selection. The two upstream C headers retain TinyStan's [BSD-3-Clause notice](source/dstan/internal/TinyStan-LICENSE.txt). See the [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [v0.1.0 release checklist](docs/release-checklist.md).
+DStan contributors license their original contributions under BSD-3-Clause to the extent they hold copyright in them. The two bundled TinyStan C headers retain the Stan Developers’ copyright and their own BSD-3-Clause notice. [DStan license](LICENSE) · [TinyStan notice](source/dstan/internal/TinyStan-LICENSE.txt)
+
+See the [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [v0.1.0 release checklist](docs/release-checklist.md).
