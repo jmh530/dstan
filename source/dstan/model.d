@@ -122,7 +122,7 @@ struct PathfinderOptions
     double parameterTolerance = 1e-8;          /// Finite positive tolerance for the norm of the unconstrained parameter change.
     int maxIterations = 1000; /// Positive L-BFGS iteration limit per path.
     int elboDraws = 25;       /// Positive draw count for estimating the evidence lower bound at each candidate approximation.
-    bool calculateLp = true;  /// Evaluate lp__ for additional draws. ELBO draws already have target log densities.
+    bool calculateLp = false; /// Set true only when draws <= elboDraws. Stan always evaluates lp__ for ELBO draws.
     int refresh = 0;          /// Positive iteration-report interval. Zero silences ordinary logging, negative values enable other messages.
     int threads = 1;          /// Requested Stan thread count, positive or -1 for available cores.
 }
@@ -279,15 +279,16 @@ struct Model
     @property size_t numFreeParams() const @safe pure nothrow @nogc { return freeParamCount; }
 
     /**
-    Draw from a single Pathfinder approximation with target log densities and no resampling.
+    Draw from a single Pathfinder approximation without importance resampling.
     Params:
         draws = Positive number of draws, defaulting to 1000.
         seed = Pathfinder and generated-quantity RNG seed, defaulting to one.
         initialValues = In-memory JSON object on the constrained scale. Empty uses Stan's random start.
     Returns: D-owned Draws of shape [1, draws, columns] with zero warmup. Each row contains
         lp_approx__, lp__, path__ (one), then the flattened constrained model outputs.
-    Throws: Exception for a closed model, unsupported dimensions, invalid initialization
-        or incomplete output. StanException on upstream failure.
+        The first min(draws, 25) rows carry target log densities. Later rows have NaN in lp__.
+    Throws: Exception for a closed model, unsupported dimensions, invalid initialization,
+        incomplete output or replayed draws. StanException on upstream failure.
     */
     Draws pathfinder(int draws = 1000, uint seed = 1, string initialValues = null) @safe
     {
@@ -305,11 +306,10 @@ struct Model
             one path with ID one, 1000 draws, 25 ELBO draws, seed one and one requested thread.
     Returns: D-owned Draws of shape [1, draws, columns] with zero warmup.
         Rows retain TinyStan's write order. Column path__ contains the RNG stream ID.
-        If calculateLp is false, ordinary draws after the first min(draws, elboDraws)
-        have NaN in lp__.
-    Throws: Exception for a closed model, a path count other than one, invalid settings,
-        overflow, an unexpected draw count or a computed target density in a row that
-        should omit it. StanException on upstream failure.
+        The first min(draws, elboDraws) rows carry target log densities. Later rows have NaN in lp__.
+    Throws: Exception for a closed model, invalid settings (including calculateLp set to true
+        with draws > elboDraws), overflow, an unexpected draw count or a computed target density
+        in a row that should omit it. StanException on upstream failure.
     */
     Draws pathfinder(PathfinderOptions options) @safe
     {
@@ -329,6 +329,8 @@ struct Model
         if (options.maxHistorySize <= 0) throw new Exception("Pathfinder history size must be positive");
         if (options.maxIterations <= 0) throw new Exception("Pathfinder iteration limit must be positive");
         if (options.elboDraws <= 0) throw new Exception("Pathfinder ELBO draw count must be positive");
+        if (options.calculateLp && draws > options.elboDraws)
+            throw new Exception("Set calculateLp to false when Pathfinder draws exceed elboDraws to detect replayed draws");
         checkQuasiNewtonSettings(options);
         if (options.initialValues.length > 1)
             throw new Exception("Supply at most one initial-value object for Pathfinder");
@@ -351,7 +353,7 @@ struct Model
         if (storage[count - names.length + 2] != options.pathId ||
             (storage.length > count && !isNaN(storage[count + 2])))
             throw new Exception("Pathfinder returned an unexpected number of draws");
-        if (!options.calculateLp && draws > options.elboDraws)
+        if (draws > options.elboDraws)
         {
             // Recovery can append ELBO rows with computed target densities even
             // when the total count matches. Ordinary additional rows have NaN.

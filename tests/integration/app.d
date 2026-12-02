@@ -495,7 +495,7 @@ private void checkOptimization(ref Model normal, ref Model structured)
 private void checkPathfinder(ref Model model, ref Model correlated)
 {
     import std.file : write;
-    import std.math : isFinite;
+    import std.math : isFinite, isNaN;
     auto fit = model.pathfinder(100, 321, `{"x":[2,-1]}`);
     assertThrown!StanException(model.pathfinder(1, 321, "{broken}"));
     assert(fit.shape == [1, 100, model.names.length - 4] && fit.savedWarmup == 0);
@@ -503,7 +503,8 @@ private void checkPathfinder(ref Model model, ref Model correlated)
     assert(fit.names[3 .. $] == model.names[7 .. $]);
     foreach (i; 0 .. fit.shape[1])
     {
-        assert(isFinite(fit[0, i, 0]) && isFinite(fit[0, i, 1]) && fit[0, i, 2] == 1);
+        assert(isFinite(fit[0, i, 0]) && fit[0, i, 2] == 1);
+        assert(i < 25 ? isFinite(fit[0, i, 1]) : isNaN(fit[0, i, 1]));
         assert(fit[0, i, 5] == fit[0, i, 3] + fit[0, i, 4]);
         assert(fit[0, i, fit.shape[2] - 1] == 203);
     }
@@ -545,11 +546,10 @@ private void checkPathfinderControls(ref Model model)
     options.parameterTolerance = 1e-7;
     options.maxIterations = 8;
     options.elboDraws = 9;
-    options.calculateLp = false;
-
     foreach (draws; [7, 14])
     {
         options.draws = draws;
+        options.calculateLp = draws <= options.elboDraws;
         auto fit = model.pathfinder(options);
         assert(fit.shape == [1, draws, 5]);
         foreach (row; 0 .. fit.shape[1])
@@ -573,7 +573,6 @@ private void checkPathfinderRecovery(string library, string[] dirs)
     options.initialValues = [`{"x":2}`];
     options.elboDraws = 4;
     options.draws = 8;
-    options.calculateLp = false;
     auto model = Model(library, `{"trigger":1e10}`, 1, dirs);
     auto ordinary = model.pathfinder(options);
     const trigger = ordinary[0, options.elboDraws, 3];
@@ -583,6 +582,9 @@ private void checkPathfinderRecovery(string library, string[] dirs)
     auto failing = Model(library, format(`{"trigger":%.17g}`, trigger), 1, dirs);
     assert(collectExceptionMsg(failing.pathfinder(options)) ==
         "Pathfinder returned an unexpected target density after the ELBO draws");
+    options.calculateLp = true;
+    assert(collectExceptionMsg(model.pathfinder(options)) ==
+        "Set calculateLp to false when Pathfinder draws exceed elboDraws to detect replayed draws");
 }
 
 private void checkLaplaceHessian(ref Model model)

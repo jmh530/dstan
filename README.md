@@ -96,7 +96,7 @@ assert(fit.shape == [1, 500, 4]); // normal model
 assert(fit.names == ["lp_approx__", "lp__", "path__", "theta"]);
 ```
 
-The defaults are 1,000 draws, seed one and a random start. The call requests one thread, calculates the target log density and returns the single path's draws without importance resampling. Each row contains the approximation log density, the target log density, the path ID and the flattened constrained model outputs. There are no warmup rows.
+The defaults are 1,000 draws, seed one, one thread and a random start. The call returns one path without importance resampling. By default, only the first 25 rows carry a target log density. Each row contains the approximation log density, the target log density, the path ID and the flattened constrained model outputs. There are no warmup rows.
 
 TinyStan 0.3.3 supports one Pathfinder path through DStan. Setting `options.paths` above one raises an exception before inference, including when `threads = 1`. Stan 2.39.0's multi-path writer has a [shutdown data race](https://github.com/stan-dev/stan/issues/3464) in threaded builds. [Architecture notes](docs/architecture.md#ownership-and-threading)
 
@@ -117,7 +117,7 @@ Each path estimates the evidence lower bound (ELBO) using `options.elboDraws` sa
 
 Use `options.initRadius` for the random initialization radius (default 2). The five convergence tolerances have the same names and defaults as in the optimization table below. `options.maxIterations` bounds the L-BFGS iterations per path (default 1,000). `options.refresh` defaults to zero for quiet operation. A positive interval enables progress reports. `options.threads` defaults to one and accepts a positive count or `-1` for the available cores.
 
-If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. With `calculateLp = false`, it also rejects a computed target density after the ELBO draws. A replay that satisfies the available output checks can still return repeated parameter values.
+If evaluating a generated quantity raises a domain error during final sampling, Stan 2.39.0 can replay earlier draws and report success. DStan rejects an unexpected row count. DStan also checks that `lp__` is NaN in every additional row. To preserve this check, `calculateLp` defaults to `false`, and requesting `true` when `draws > elboDraws` raises an exception before inference. When `draws <= elboDraws`, all returned rows already carry their target density. [Stan recovery issue](https://github.com/stan-dev/stan/issues/3463)
 
 ## Optimization
 

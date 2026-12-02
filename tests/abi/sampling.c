@@ -81,11 +81,11 @@ TINYSTAN_PUBLIC int tinystan_pathfinder(
     if (seed == 1234) {
         if (radius != 0 || tol_obj != 0.125 || tol_rel_obj != 0.25 ||
             tol_grad != 0.5 || tol_rel_grad != 1.5 || tol_param != 2.5 ||
-            iterations != 31 || elbo != 4 || calculate_lp || refresh != -1 || threads != -1)
+            iterations != 31 || elbo != 4 || calculate_lp != (draws <= elbo) || refresh != -1 || threads != -1)
             return 1;
     } else if (id != 1 || radius != 2.0 || tol_obj != 1e-12 || tol_rel_obj != 1e4 ||
                tol_grad != 1e-8 || tol_rel_grad != 1e7 || tol_param != 1e-8 ||
-               iterations != 1000 || elbo != 25 || !calculate_lp || refresh != 0 ||
+               iterations != 1000 || elbo != 25 || calculate_lp || refresh != 0 ||
                (threads != 1 && !(draws == 1 && threads == 2))) {
         return 1;
     }

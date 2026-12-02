@@ -93,10 +93,13 @@ private void checkInferenceLock(string path, string operation, scope void delega
 private void checkPathfinder(ref Model model)
 {
     import std.exception : assertThrown, collectExceptionMsg;
+    import std.math : isNaN;
     auto defaults = model.pathfinder();
     enforce(defaults.shape == [1, 1000, 6] && defaults.savedWarmup == 0);
     enforce(defaults.names == ["lp_approx__", "lp__", "path__", "adapt", "delta", "metric"]);
-    enforce(defaults.values[$-6 .. $] == [1, 999, 1, 0.001, 5, 0]);
+    enforce(defaults[0, 24, 1] == 24 && isNaN(defaults[0, 25, 1]));
+    enforce(defaults.values[$-6] == 1 && isNaN(defaults.values[$-5]));
+    enforce(defaults.values[$-4 .. $] == [1, 0.001, 5, 0]);
     auto fit = model.pathfinder(2, 42, `{"adapt":1}`);
     enforce(fit.values == [42, 0, 1, 0.001, 5, 1, 42, 1, 1, 0.001, 5, 1]);
     PathfinderOptions options;
@@ -124,7 +127,6 @@ private void checkPathfinderSettings(ref Model model)
     s.parameterTolerance = 2.5;
     s.maxIterations = 31;
     s.elboDraws = 4;
-    s.calculateLp = false;
     s.refresh = -1;
     s.threads = -1;
     s.pathId = uint.max;
@@ -134,6 +136,7 @@ private void checkPathfinderSettings(ref Model model)
     foreach (draws; [3, 4, 5])
     {
         s.draws = draws;
+        s.calculateLp = draws <= s.elboDraws;
         auto fit = model.pathfinder(s);
         enforce(fit.shape == [1, draws, 6]);
         foreach (i; 0 .. draws)
@@ -142,6 +145,10 @@ private void checkPathfinderSettings(ref Model model)
             enforce(fit[0, i, 3] == 0.25 && fit[0, i, 4] == 9);
         }
     }
+    auto unsafeSettings = s;
+    unsafeSettings.calculateLp = true;
+    enforce(collectExceptionMsg(model.pathfinder(unsafeSettings)) ==
+        "Set calculateLp to false when Pathfinder draws exceed elboDraws to detect replayed draws");
     s.pathId = 7;
     foreach (init; [`{"partial":true}`, `{"replay":true}`, `{"bad_id":true}`])
     {
