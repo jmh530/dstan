@@ -1,6 +1,9 @@
 name "dstan"
 description "Native in-process Stan inference for D"
 homepage "https://github.com/jmh530/dstan"
+authors "jmh530 (maintainer)"
+copyright "Copyright (c) 2026, DStan contributors"
+license "BSD-3-Clause"
 targetType "library"
 toolchainRequirements frontend=">=2.112.0"
 configuration "library" {

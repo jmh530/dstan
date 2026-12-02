@@ -1,6 +1,8 @@
 # DStan
 
-DStan runs Stan inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from Laplace or Pathfinder approximations. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
+DStan is an independent D interface to Stan. Stan provides the inference algorithms, and TinyStan provides the C interface that DStan calls. We thank the Stan and TinyStan developers for making this work possible. Codex generated the DStan implementation under the direction of project maintainer `jmh530`.
+
+DStan runs inference inside a D process. It can compile a Stan source file using TinyStan, open an existing model library, sample one or more chains with NUTS, optimize with L-BFGS, BFGS or Newton, and draw from Laplace or Pathfinder approximations. Results land in contiguous D memory. The initial release target is TinyStan **0.3.3**, built with Stan **2.39.0**.
 
 ```d
 import dstan;
@@ -295,4 +297,6 @@ The Ubuntu/WSL integration run with LDC 1.43.0 and TinyStan 0.3.3 verified modes
 
 The normal-model fixture targets a posterior mean of 2.5 and standard deviation of 1. Integration checks both allocation paths, multiple loaded models, generated quantities, diagnostics, loader errors and resource lifetimes. The optional Python 0.3.3 reference compares the same compiled model and settings. Commands for the ABI fixtures and Python comparison are in the [CI workflow](.github/workflows/test.yml).
 
-Original DStan code is pending maintainer license selection. The two upstream C headers retain TinyStan's [BSD-3-Clause notice](source/dstan/internal/TinyStan-LICENSE.txt). See the [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [v0.1.0 release checklist](docs/release-checklist.md).
+DStan contributors license their original contributions under BSD-3-Clause to the extent they hold copyright in them. The two bundled TinyStan C headers retain the Stan Developers’ copyright and their own BSD-3-Clause notice. [DStan license](LICENSE) · [TinyStan notice](source/dstan/internal/TinyStan-LICENSE.txt)
+
+See the [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [v0.1.0 release checklist](docs/release-checklist.md).
