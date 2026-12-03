@@ -13,6 +13,11 @@ jobs:
         with:
           compiler: ${{ matrix.dc }}
       - run: dub test --arch=x86_64 "--compiler=${{ env.DC }}"
+      - name: Build the API reference
+        if: runner.os == 'Linux' && matrix.dc == 'dmd-2.114.0'
+        run: |
+          dub build --build=docs --arch=x86_64 --compiler="$DC"
+          python3 tests/docs/check_links.py
       - name: Build a standalone DUB consumer without TinyStan
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/consumer/run.py --compiler "${{ env.DC }}" --build-only
       - name: Test draw views with DIP1000 lifetime checks
@@ -101,8 +106,8 @@ jobs:
           $tbb = "$env:TINYSTAN/stan/lib/stan_math/lib/tbb"
           $env:PATH = "$mingw;$env:PATH"
           $env:MAKEFLAGS = 'SHELL=C:/Progra~1/Git/usr/bin/sh.exe O=1'
-          dub run --arch=x86_64 "--compiler=$env:DC" --root=tests/integration -- "$PWD/tests/models" $tbb $mingw
+          dub run --arch=x86_64 "--compiler=$env:DC" --root=tests/integration -- "$PWD/tests/models" $tbb
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $mingw
+          python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/consumer/run.py --compiler $env:DC $tbb $mingw
+          python tests/consumer/run.py --compiler $env:DC $tbb

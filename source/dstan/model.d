@@ -29,7 +29,7 @@ struct SampleOptions
     double stepSize = 1.0;         /// Initial NUTS step size. Must be finite and positive.
 
     /// Maximum fractional variation in step size per trajectory. Zero disables jitter.
-    /// Use a finite value in [0, 1). See $(LINK2 https://github.com/stan-dev/stan/issues/3462, Stan issue 3462).
+    /// Use a finite value greater than or equal to zero and less than one. See $(LINK2 https://github.com/stan-dev/stan/issues/3462, Stan issue 3462).
     double stepSizeJitter = 0.0;
 
     /// Maximum tree depth per NUTS transition, from 1 through 31 inclusive. Trees may stop growing earlier.
@@ -122,7 +122,9 @@ struct PathfinderOptions
     double parameterTolerance = 1e-8;          /// Finite positive tolerance for the norm of the unconstrained parameter change.
     int maxIterations = 1000; /// Positive L-BFGS iteration limit per path.
     int elboDraws = 25;       /// Positive draw count for estimating the evidence lower bound at each candidate approximation.
-    bool calculateLp = false; /// Set true only when draws <= elboDraws. Stan always evaluates lp__ for ELBO draws.
+    /// Defaults to false. Stan still computes lp__ for the ELBO draws and leaves it NaN in subsequent rows.
+    /// Set true only when the requested draw count is at most elboDraws.
+    bool calculateLp = false;
     int refresh = 0;          /// Positive iteration-report interval. Zero silences ordinary logging, negative values enable other messages.
     int threads = 1;          /// Requested Stan thread count, positive or -1 for available cores.
 }
@@ -227,6 +229,8 @@ private immutable string[] diagnostics = ["lp__", "accept_stat__", "stepsize__",
 private immutable string[] optimizerDiagnostics = ["lp__", "converged__"];
 
 /// A scoped, noncopyable owner of one initialized Stan model and its library.
+/// Keep the model local to one thread. Finish all inference calls before closing it.
+/// A local Model value closes automatically on scope exit. D-owned results remain usable after it closes.
 struct Model
 {
     @disable this(this);
@@ -237,11 +241,13 @@ struct Model
 
     /**
     Params:
-        library = Path of a compiled TinyStan 0.3.3 model. Windows accepts either path separator.
+        library = Path of a model compiled with TinyStan 0.3.3 and Stan 2.39.0. Windows accepts either path separator.
         json = In-memory Stan data object, defaulting to an empty object.
         seed = Seed for model construction, including transformed data.
         dependencyDirs = Additional Windows DLL directories for model loading, using either path separator.
-    Throws: Exception on load, version, symbol or model initialization failure.
+    Throws: StanException if TinyStan cannot initialize the model with the supplied data.
+        Exception if the data contains a NUL or lacks enclosing braces, the library or its
+        symbols cannot be loaded, or the version is unsupported.
     */
     this(string library, string json = "{}", uint seed = 1, string[] dependencyDirs = null)
     {
