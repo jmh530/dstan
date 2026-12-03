@@ -3,6 +3,7 @@
 /libdstan.a
 /dstan.lib
 /dstan-test-*
+/docs/*.html
 *.obj
 *.o
 *_model.so

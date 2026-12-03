@@ -29,7 +29,7 @@ struct SampleOptions
     double stepSize = 1.0;         /// Initial NUTS step size. Must be finite and positive.
 
     /// Maximum fractional variation in step size per trajectory. Zero disables jitter.
-    /// Use a finite value in [0, 1). See $(LINK2 https://github.com/stan-dev/stan/issues/3462, Stan issue 3462).
+    /// Use a finite value greater than or equal to zero and less than one. See $(LINK2 https://github.com/stan-dev/stan/issues/3462, Stan issue 3462).
     double stepSizeJitter = 0.0;
 
     /// Maximum tree depth per NUTS transition, from 1 through 31 inclusive. Trees may stop growing earlier.
