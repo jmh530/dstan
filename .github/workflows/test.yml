@@ -17,7 +17,7 @@ jobs:
         if: runner.os == 'Linux' && matrix.dc == 'dmd-2.114.0'
         run: |
           dub build --build=docs --arch=x86_64 --compiler="$DC"
-          test -s docs/package.html
+          python3 tests/docs/check_links.py
       - name: Build a standalone DUB consumer without TinyStan
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/consumer/run.py --compiler "${{ env.DC }}" --build-only
       - name: Test draw views with DIP1000 lifetime checks

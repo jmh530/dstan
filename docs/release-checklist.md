@@ -102,4 +102,6 @@ On native Windows x64 and Ubuntu/WSL x86-64, LDC 1.43.0 passed the Pathfinder AB
 
 The maintainer approved BSD-3-Clause for the rights contributors hold in original DStan contributions. The DUB recipe identifies `jmh530` as maintainer and uses the collective DStan contributors notice. The README credits Stan, TinyStan and Codex. The [proposed release notes](releases/v0.1.0.md) link the [DStan license](../LICENSE) and [TinyStan notice](../source/dstan/internal/TinyStan-LICENSE.txt). Tagging, release creation and DUB publication each require explicit authorization.
 
+On native Windows and Ubuntu/WSL x86-64, the API reference built with DMD 2.114.0 and LDC 1.43.0, and all four links on its package page opened the corresponding module. The README's two-chain example ran on both platforms with LDC 1.43.0 and TinyStan 0.3.3.
+
 After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
