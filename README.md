@@ -8,7 +8,7 @@ DStan runs inference inside a D process. It can compile a Stan source file using
 
 Start with DUB and an ImportC-capable D toolchain. Download the complete `tinystan-0.3.3.tar.gz` release asset and extract it to a writable directory. The automatic GitHub source archives omit the Stan dependencies. Use paths without whitespace for both the TinyStan installation and the model you compile. [D toolchain requirements](#build-the-d-library) · [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 
-From a DStan checkout, follow the setup for your platform and run the `dub run --root=examples/normal` command shown there. The example samples one chain and prints its shape `[1, 4000, 8]` and a posterior mean for `theta` near 2.5. The Windows command passes the TBB and MinGW runtime DLL directories to the program. [Linux instructions](#build-and-run-on-linux) · [Native Windows instructions](#native-windows) · [Example program](examples/normal/app.d) · [Stan model](tests/models/normal.stan)
+From a DStan checkout, follow the setup for your platform and run the `dub run --root=examples/normal` command shown there. The example samples one chain and prints its shape `[1, 4000, 8]` and a posterior mean for `theta` near 2.5. [Linux instructions](#build-and-run-on-linux) · [Native Windows instructions](docs/windows.md) · [Example program](examples/normal/app.d) · [Stan model](tests/models/normal.stan)
 
 ## NUTS sampling
 
@@ -215,7 +215,7 @@ When migrating a brace initializer, pass its fields to the constructor in the sa
 
 The [Mir example](examples/mir-draws/source/columns.d) uses `fit.values.sliced(fit.shape)` to view the existing array as chains, saved draws and columns. Selecting one chain and a named column from `fit.savedWarmup` onward gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. Only the example depends on mir-algorithm.
 
-Run the layout test with `dub test --root=examples/mir-draws`. To sample the normal model and print each chain's posterior mean, use the normal example command for your platform below with `--root=examples/mir-draws`.
+Run the layout test with `dub test --root=examples/mir-draws`. To sample the normal model and print each chain's posterior mean, use the normal example command for your platform with `--root=examples/mir-draws`.
 
 ## Interrupts
 
@@ -248,7 +248,7 @@ With `dstan/` and your application directory side by side, put the following `du
 
 Copy the example to `source/app.d` and the model to `normal.stan` in your application. Run `dub build --arch=x86_64 --skip-registry=all` from that directory. The path dependency supplies `import dstan`, including the TinyStan C headers. [Example source](examples/normal/app.d) · [Normal model](tests/models/normal.stan)
 
-After setting up TinyStan as described below, run `dub run --arch=x86_64 -- normal.stan` in the application directory. On native Windows, use `dub run --arch=x86_64 -- normal.stan $tbb $mingw` to pass the two DLL directories. The example closes the model before computing the mean of the named posterior column.
+After setting up TinyStan, run `dub run --arch=x86_64 -- normal.stan` in the application directory. On native Windows, use `dub run --arch=x86_64 -- normal.stan $tbb` to pass the TBB DLL directory from the setup guide. The example closes the model before computing the mean of the named posterior column. [Windows setup](docs/windows.md)
 
 ## Build and run on Linux
 
@@ -282,28 +282,20 @@ Supply revision-specific include directories with `--include-paths` in `stancArg
 
 ## Native Windows
 
-Extract TinyStan and w64devkit, install Git for Windows, and adjust the paths in the PowerShell commands below to match your installation. [TinyStan download and build paths](#run-your-first-model) · [w64devkit 2.11.0](https://github.com/skeeto/w64devkit/releases/tag/v2.11.0)
+To compile a model, TinyStan needs GNU Make and a 64-bit C++17 compiler on `PATH`. The native Windows guide shows how to set up w64devkit and Git for Windows, verify which tools Make uses, and compile and sample the normal model. For WSL, follow the Linux instructions. [Native Windows setup](docs/windows.md) · [Linux setup](#build-and-run-on-linux)
 
-The native x64 integration passed with LDC 1.43.0, portable w64devkit 2.11.0 (MinGW-w64 GCC 16.2.0), and Git for Windows' MSYS shell for Make recipes. The D executable loads the resulting PE DLL with the upstream `_model.so` suffix. Supply explicit DLL directories for TBB and the MinGW runtime. They are independent of the tool PATH used during compilation.
+To run the interrupt tests after completing the Windows setup, use the same PowerShell session.
 
 ```powershell
-$env:TINYSTAN = 'C:/stan/tinystan-0.3.3'
-$mingw = 'C:/tools/w64devkit/bin'
-$env:PATH = "$mingw;$env:PATH"
-$env:MAKEFLAGS = 'SHELL=C:/Progra~1/Git/usr/bin/sh.exe O=1'
-$tbb = "$env:TINYSTAN/stan/lib/stan_math/lib/tbb"
-dub run --root=examples/normal -- "$PWD/tests/models/normal.stan" $tbb $mingw
-dub build --root=tests/integration
-python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb $mingw
+dub build --root=tests/integration --arch=x86_64 "--compiler=$dc"
+python tests/interrupt/run.py tests/integration/dstan-integration.exe $tbb
 ```
-
-Adjust the shell path to your Git installation. With the portable toolchain's default shell, the pinned TBB build failed at runtime-version detection. A previously compiled library can be loaded from a path containing spaces. The model path and DLL directories accept either slash direction. WSL uses the Linux setup and produces an ELF shared object.
 
 ## Validation and licensing
 
 Core unit tests passed on Ubuntu/WSL x86-64 and native Windows x64 with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. Both platforms also passed the ABI fixtures and real-model integration with LDC 1.43.0.
 
-A standalone DUB application built and sampled locally on both platforms with each of those three compilers. It uses only a path dependency on DStan, checks the error for missing model data, then reads a named posterior column after closing a successfully sampled model. With the TinyStan environment configured, run `python3 tests/consumer/run.py --compiler ldc2` on Ubuntu or `python tests/consumer/run.py --compiler ldc2 $tbb $mingw` on Windows. Use `--build-only` for the D-only build on either platform.
+A standalone DUB application built and sampled locally on both platforms with each of those three compilers. It uses only a path dependency on DStan, checks the error for missing model data, then reads a named posterior column after closing a successfully sampled model. With the TinyStan environment configured, run `python3 tests/consumer/run.py --compiler ldc2` on Ubuntu or `python tests/consumer/run.py --compiler "$dc" $tbb` on Windows. Use `--build-only` for the D-only build on either platform.
 
 The loader requires both TinyStan 0.3.3 and embedded Stan 2.39.0. DStan's buffer limits and checks for incomplete native output are qualified against this pair. When a NUTS chain returns without writing its final requested draw, DStan raises an exception, including for reused caller-provided storage. A failed call may have written part of that storage.
 

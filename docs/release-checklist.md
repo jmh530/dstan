@@ -104,4 +104,6 @@ The maintainer approved BSD-3-Clause for the rights contributors hold in origina
 
 On native Windows and Ubuntu/WSL x86-64, the API reference built with DMD 2.114.0 and LDC 1.43.0, and all four links on its package page opened the corresponding module. The README's two-chain example ran on both platforms with LDC 1.43.0 and TinyStan 0.3.3.
 
+The native Windows setup compiled a fresh `normal.stan` with GNU Make 4.4.1 and GCC 16.2.0 from w64devkit 2.11.0, reusing TinyStan's built dependencies. The example, real-model suite, interrupt tests and standalone consumer passed with only the TBB directory supplied to the loader. [Windows setup](windows.md)
+
 After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
