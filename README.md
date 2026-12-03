@@ -8,7 +8,7 @@ DStan runs inference inside a D process. It can compile a Stan source file using
 
 Start with DUB and an ImportC-capable D toolchain. Download the complete `tinystan-0.3.3.tar.gz` release asset and extract it to a writable directory. The automatic GitHub source archives omit the Stan dependencies. Use paths without whitespace for both the TinyStan installation and the model you compile. [D toolchain requirements](#build-the-d-library) · [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 
-From a DStan checkout, follow the setup for your platform and run the `dub run --root=examples/normal` command shown there. The example samples one chain and prints its shape `[1, 4000, 8]` and a posterior mean for `theta` near 2.5. [Linux instructions](#build-and-run-on-linux) · [Native Windows instructions](docs/windows.md) · [Example program](examples/normal/app.d) · [Stan model](tests/models/normal.stan)
+From a DStan checkout, follow the setup for your platform and run the normal example. It samples one chain and prints its shape `[1, 4000, 8]` and a posterior mean for `theta` near 2.5. [Ubuntu instructions](docs/ubuntu-macos.md#ubuntu) · [Native Windows instructions](docs/windows.md) · [macOS toolchain checks (unqualified)](docs/ubuntu-macos.md#macos) · [Example program](examples/normal/app.d) · [Stan model](tests/models/normal.stan)
 
 ## NUTS sampling
 
@@ -252,7 +252,7 @@ After setting up TinyStan, run `dub run --arch=x86_64 -- normal.stan` in the app
 
 ## Build and run on Linux
 
-Install GNU Make and a C++17 toolchain. Set `TINYSTAN` to the extracted TinyStan directory containing `Makefile`, `src/version.hpp` and `stan/lib/stan_math`. On first use, Make fetches stanc3 with `curl` if the executable is missing. [TinyStan download and build paths](#run-your-first-model)
+Install GNU Make and a C++17 toolchain. Set `TINYSTAN` to the extracted TinyStan directory containing `Makefile`, `src/version.hpp` and `stan/lib/stan_math`. On first use, Make fetches stanc3 with `curl` if the executable is missing. The Ubuntu guide shows how to verify the tools and compile a fresh model before running the integration tests below. [Ubuntu toolchain checks](docs/ubuntu-macos.md#ubuntu) · [TinyStan download and build paths](#run-your-first-model)
 
 ```sh
 export TINYSTAN=/absolute/path/to/tinystan-0.3.3
