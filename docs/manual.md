@@ -121,7 +121,7 @@ assert(fit.names == ["lp_approx__", "lp__", "path__", "theta"]);
 
 The defaults are 1,000 draws, seed one, one thread and a random start. The call returns one path without importance resampling. By default, only the first 25 rows carry a target log density. Each row contains the approximation log density, the target log density, the path ID and the flattened constrained model outputs. There are no warmup rows.
 
-TinyStan 0.3.3 supports one Pathfinder path through DStan. Setting `options.paths` above one raises an exception before inference, including when `threads = 1`. Stan 2.39.0's multi-path writer has a [shutdown data race](https://github.com/stan-dev/stan/issues/3464) in threaded builds. [Architecture notes](architecture.md#output)
+TinyStan 0.3.3 supports one Pathfinder path through DStan. Setting `options.paths` above one raises an exception before inference, including when `threads = 1`. Stan 2.39.0's multi-path writer has a [shutdown data race](https://github.com/stan-dev/stan/issues/3464) in threaded builds. [Architecture notes](architecture.md#pathfinder)
 
 Set `options.maxHistorySize` to the number of L-BFGS inverse-Hessian updates to retain (default five). `options.initialStepSize` sets the initial line-search step (default `0.001`). Both must be positive, and the step size must be finite.
 
