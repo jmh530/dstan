@@ -42,6 +42,8 @@ dub run --root=examples/normal --compiler="$dc" -- "$model_dir/normal.stan"
 
 **Native Windows (PowerShell example)**
 
+The Windows toolchain in this guide builds an x86-64 model DLL. The command selects the same target for the D application. You can omit `--arch=x86_64` from the Windows commands if your DUB build already targets x86-64.
+
 ```powershell
 dub run --root=examples/normal --arch=x86_64 "--compiler=$dc" -- "$PWD/tests/models/normal.stan" $tbb
 ```
