@@ -38,7 +38,7 @@ g++ -dumpmachine
 
 Check that the executable paths belong to the toolchain you intended to use. With w64devkit 2.11.0, the output should show GNU Make 4.4.1, GCC 16.2.0 and target `x86_64-w64-mingw32`. TinyStan's Makefile should report `CXX = g++` and the Git shell you selected.
 
-Set `$dc` to the compiler you installed, then use the same selection for the unit tests and the example. The unit tests exercise ImportC and run without compiling a Stan model.
+Set `$dc` to the compiler you installed. The examples use `--arch=x86_64` so the D application can load the x86-64 model DLL built by MinGW-w64. You can omit the flag when x86-64 is already your build target. The unit tests exercise ImportC and run without compiling a Stan model.
 
 ```powershell
 $dc = (Get-Command dmd.exe).Source   # For LDC, use ldc2.exe here.

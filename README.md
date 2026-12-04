@@ -1,6 +1,6 @@
 # DStan
 
-DStan lets a D program compile a Stan model, run inference, and read the results by parameter name. It calls TinyStan **0.3.3** (Stan **2.39.0**) inside your process. You can sample with NUTS, find a posterior mode, or draw from a Laplace or single-path Pathfinder approximation. Draws live in ordinary D arrays.
+DStan lets a D program compile a Stan model, run inference, and read the results by parameter name. It runs models inside your process using TinyStan **0.3.3**, which bundles Stan **2.39.0**. DStan checks both versions when it opens a model library and requires an exact match. You can sample with NUTS, find a posterior mode, or draw from a Laplace or single-path Pathfinder approximation. Draws live in ordinary D arrays.
 
 **[Run your first model](docs/getting-started.md)** to sample a normal distribution and read the posterior mean in D. DMD and LDC have both been tested on native Windows x64 and Ubuntu x86-64. Choose the setup guide for your platform.
 
