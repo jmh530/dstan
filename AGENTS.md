@@ -8,4 +8,5 @@
 - Document pointer ownership, retention and bounds before widening a trusted boundary. Preserve the upstream draw order. Keep Mir optional.
 - Keep inference, result access, data serialization and core statistics usable with native D and Phobos alone. Keep Mir dependencies in optional examples or extensions with their own DUB manifests. Test the core independently and preserve layouts that support borrowed numerical views.
 - Record verified platforms in the README and architecture notes. Keep future features in the roadmap. License original DStan contributions under BSD-3-Clause and retain upstream notices with vendored code.
-- After an authorized post-merge cleanup, verify the integrated tree and synchronized local master, retain active work and reusable toolchains/model caches, and update the release checklist.
+- Before a PR merges, include its release checklist updates on the same branch. Record the change and the verification results available during review.
+- During authorized post-merge cleanup, verify the integrated tree, synchronize local master, remove only completed branches and worktrees, and retain active work and reusable toolchains/model caches. Report merge verification in chat.
