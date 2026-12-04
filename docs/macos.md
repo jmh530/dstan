@@ -4,7 +4,7 @@ Start with the [shared prerequisites](getting-started.md#set-up-your-tools), the
 
 ## Install the C++ tools
 
-DStan’s CI runs on Windows and Ubuntu. The macOS commands have been checked for shell syntax. Building and sampling on Intel and Apple silicon Macs still need native testing. [CI workflow](../.github/workflows/test.yml)
+Pushes and pull requests run CI on Windows and Ubuntu. To check Apple silicon on demand, select **macOS normal model** in GitHub Actions and choose **Run workflow**. It runs the D unit tests with LDC 1.43.0 on `macos-15`, then builds and samples the tutorial model with TinyStan 0.3.3. A successful native run is still pending. Intel Macs remain untested. [macOS workflow](../.github/workflows/macos.yml)
 
 If the Apple Command Line Tools are missing, run `xcode-select --install`, finish the installer, then check the selected developer directory, SDK and Apple Clang. [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
 
