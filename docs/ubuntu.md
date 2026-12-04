@@ -25,7 +25,9 @@ The tested toolchain reported `Linux x86_64`, GCC 13.3.0 and target `x86_64-linu
 
 ## Select D and TinyStan
 
-Install LDC and DUB for your platform and put their `bin` directory on `PATH`. DStan requires an ImportC-capable D frontend 2.112.0 or later and its C preprocessor. The tested release was LDC 1.43.0. Extract the complete `tinystan-0.3.3.tar.gz` release asset to a writable path without spaces. The example below uses DStan's default installation location. Use the release asset rather than GitHub’s automatic source archive, which omits Stan dependencies. Adjust `TINYSTAN` to point to the extracted directory containing `Makefile` and `stan/lib/stan_math`. [LDC releases](https://github.com/ldc-developers/ldc/releases) · [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
+Install DUB and a D compiler with an ImportC-capable frontend version 2.112.0 or later and its C preprocessor. Put the compiler and DUB on `PATH`. DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0 each passed the core tests and ran a standalone DStan application on Ubuntu x86-64. [DMD downloads](https://dlang.org/download.html) · [LDC releases](https://github.com/ldc-developers/ldc/releases)
+
+Extract the complete `tinystan-0.3.3.tar.gz` release asset to a writable path without spaces. The example below uses DStan's default installation location. Use the release asset rather than GitHub’s automatic source archive, which omits Stan dependencies. Adjust `TINYSTAN` to point to the extracted directory containing `Makefile` and `stan/lib/stan_math`. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 
 ```sh
 export TINYSTAN="$HOME/.tinystan/tinystan-0.3.3"
@@ -47,13 +49,13 @@ printf '%s\n' '#include <optional>' 'int main() { return *std::optional<int>{0};
     "$cxx" -std=c++17 -x c++ -o "$model_dir/check-cxx" - &&
     "$model_dir/check-cxx" && echo 'C++17 check passed'
 
-dc="$(command -v ldc2)"
+dc="$(command -v dmd)"  # For LDC, use ldc2 here.
 "$dc" --version
 dub --version
 dub test --compiler="$dc"
 ```
 
-Seeing `C++17 check passed` confirms that the compiler found the standard library headers, linked an executable and ran it. The DUB unit tests exercise the D compiler's ImportC setup. Check the default target printed by LDC against the C++ target above.
+Seeing `C++17 check passed` confirms that the compiler found the standard library headers, linked an executable and ran it. The DUB unit tests exercise the D compiler's ImportC setup.
 
 ## Compile, load and sample a fresh model
 
