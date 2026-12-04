@@ -1,12 +1,16 @@
 # Getting started with DStan
 
-The example asks Stan to draw a number called `theta` from a normal distribution with mean 2.5 and standard deviation 1. We know the answer in advance, so the sample mean gives us a simple check that the model, the D application and the toolchain work together.
+In this example, `theta` follows a normal distribution with mean 2.5 and standard deviation 1. You’ll draw 4,000 samples in D and check that their mean is close to 2.5.
 
 ## Set up your tools
 
-Start from a DStan checkout in a writable directory whose path contains no spaces. If you need a checkout, run `git clone https://github.com/jmh530/dstan.git` there, then `cd dstan`. DUB and a D compiler build the application. TinyStan, GNU Make and a C++ compiler build the Stan model.
+This guide assumes you already have DUB and either DMD or LDC installed and on your path. Your compiler needs D frontend version 2.112.0 or later and a C preprocessor for the TinyStan header.
 
-Follow the guide for [Windows](windows.md), [Ubuntu or WSL](ubuntu.md) or [macOS](macos.md). Each guide finishes by running this example. Keep that terminal open so later commands use the same compiler and runtime settings.
+1. Clone DStan into a writable directory whose path contains no spaces. Run `git clone https://github.com/jmh530/dstan.git`, then `cd dstan`.
+2. Download the complete release asset `tinystan-0.3.3.tar.gz` and extract it into a writable path without spaces. The extracted directory should contain `Makefile`, `src/version.hpp` and `stan/lib/stan_math`. GitHub’s automatic source archives omit the Stan dependencies. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
+3. Follow the guide for [Windows](windows.md), [Ubuntu or WSL](ubuntu.md) or [macOS](macos.md) to set the `TINYSTAN` path and check your compilers. TinyStan uses GNU Make and a C++17 compiler to build the model. Use GNU Make 3.82 or newer for models with Stan includes.
+
+Keep the setup terminal open and return here. On pushes and pull requests, CI runs the core tests and builds a standalone DUB application with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0 on Windows and Ubuntu. Separate LDC jobs compile and run real models on both systems. [CI workflow](../.github/workflows/test.yml)
 
 ## Read the model
 
@@ -24,6 +28,26 @@ model {
 }
 ```
 
+## Run the example
+
+From the DStan checkout, run the example with the compiler you selected during setup. On first use, TinyStan builds its dependencies and downloads the Stan translator with `curl` if it is missing. The compiled library is named `normal_model.so` and sits beside the Stan source.
+
+**Ubuntu or macOS**
+
+```sh
+model_dir="$(mktemp -d /tmp/dstan-example.XXXXXX)"
+cp tests/models/normal.stan "$model_dir/normal.stan"
+dub run --root=examples/normal --compiler="$dc" -- "$model_dir/normal.stan"
+```
+
+**Native Windows (PowerShell example)**
+
+```powershell
+dub run --root=examples/normal --arch=x86_64 "--compiler=$dc" -- "$PWD/tests/models/normal.stan" $tbb
+```
+
+Stan adapts the sampler during warmup, then keeps 4,000 draws. The printed shape `[1, 4000, 8]` means one chain, 4,000 saved rows and eight columns per row. Seven columns contain sampler diagnostics. The eighth contains `theta`. The next line reports its sample mean, which should be close to 2.5.
+
 ## Follow one run in D
 
 In the [example application](../examples/normal/app.d), `args[1]` is the Stan file you supplied on the command line. `compileModel` returns the path to its compiled library. `Model` opens the library and supplies the model data. Here `toStanJson` turns a D associative array into the JSON object Stan expects. Windows also receives its DLL directories through the remaining arguments.
@@ -37,7 +61,7 @@ auto result = model.sample(options);
 model.close();
 ```
 
-Stan adapts the sampler during warmup, then keeps 4,000 draws. The printed shape `[1, 4000, 8]` means one chain, 4,000 saved rows and eight columns per row. Seven columns contain sampler diagnostics. The column named `theta` contains the quantity we asked for.
+The application reads the draws by column name and computes their mean in D.
 
 ```d
 auto theta = result.posteriorColumn(0, "theta");
@@ -46,7 +70,7 @@ foreach (value; theta) sum += value;
 writeln("Posterior mean of theta: ", sum / theta.length);
 ```
 
-Chain indices start at zero. The draws belong to D, so this code can read them after closing the model. Expect a mean near 2.5. As an experiment, change the input `mu` in your copy of the application and run it again. The sampled mean should follow the new value.
+Chain indices start at zero. The draws belong to D, so this code can read them after closing the model. As an experiment, change the input `mu` in your copy of the application and run it again. The sampled mean should follow the new value.
 
 ## Use DStan in your own project
 
@@ -62,7 +86,7 @@ Place your application directory beside the `dstan` checkout. In the application
 
 Create a `source` directory and copy [app.d](../examples/normal/app.d) into it. Copy [normal.stan](../tests/models/normal.stan) into the application directory beside `dub.json`. From that directory, build and run the application in the terminal you used for setup.
 
-**Ubuntu (or a locally verified macOS toolchain)**
+**Ubuntu or macOS**
 
 ```sh
 dub build --compiler="$dc" --skip-registry=all

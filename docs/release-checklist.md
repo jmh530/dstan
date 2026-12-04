@@ -1,14 +1,17 @@
 # Releasing DStan v0.1.0
 
-The core library, real models and a standalone DUB application passed qualification on native Windows x64 and Ubuntu x86-64 under WSL. The release targets TinyStan 0.3.3 with Stan 2.39.0. The source archive has been tested as a local package. [Proposed release notes](releases/v0.1.0.md)
+We tested the core library, ran real Stan models and built and ran a standalone DUB application on native Windows x64 and Ubuntu x86-64 under WSL. The release targets TinyStan 0.3.3 with Stan 2.39.0. The source archive has been tested as a local package. [Proposed release notes](releases/v0.1.0.md)
 
 ## Before publishing
 
 - [ ] Check the `dstan` name on the DUB registry again. The registry reported no package on December 2, 2026. [DUB package lookup](https://code.dlang.org/packages/dstan)
-- [ ] Confirm that the candidate revision includes the qualified changes and that its CI checks pass. Check the version, license, platform matrix and known limitations against the release notes.
-- [ ] With explicit maintainer authorization for tagging, create the v0.1.0 tag at the approved revision.
-- [ ] With explicit maintainer authorization for release creation, publish the GitHub release with the approved notes.
-- [ ] With explicit maintainer authorization for DUB publication, publish the package and check the versioned dependency from a clean application.
+- [ ] Confirm that the candidate revision includes the changes listed under Completed checks and that its CI checks pass. Check the version, license, platform matrix and known limitations against the release notes.
+
+Each publication step needs separate maintainer approval.
+
+- [ ] Tag the approved revision as v0.1.0.
+- [ ] Publish the GitHub release with the approved notes.
+- [ ] Publish the DUB package and check the versioned dependency from a clean application.
 
 ## Completed checks
 
@@ -21,7 +24,7 @@ The core library, real models and a standalone DUB application passed qualificat
 | Interrupt sampling and use the model again | Ubuntu passed SIGINT checks. Native Windows passed Ctrl+C and Ctrl+Break checks. Each event was tested with one and two workers. |
 | Install from a source package | A clean DUB home resolved the exact 0.1.0 dependency from the archive via `dub add-local`. The application built and sampled on both platforms. The archive contained the original license, upstream headers and notice, and no compiled artifacts. |
 
-All eight hosted jobs passed at the platform qualification milestone. The later toolchain checks also compiled fresh normal models on Windows and Ubuntu. The macOS commands received a shell syntax check only. [Hosted CI run](https://github.com/jmh530/dstan/actions/runs/46417432545) · [Windows tools](windows.md) · [Ubuntu tools](ubuntu.md) · [macOS checks](macos.md)
+All eight hosted jobs passed at the platform qualification milestone. The later toolchain checks also compiled fresh normal models on Windows and Ubuntu. CI runs the core tests on Windows and Ubuntu with DMD and LDC, and the real-model suites on both with LDC. The macOS instructions received a separate shell syntax check. Native macOS testing remains open. [Hosted CI run](https://github.com/jmh530/dstan/actions/runs/46417432545) · [Windows tools](windows.md) · [Ubuntu tools](ubuntu.md) · [macOS checks](macos.md)
 
 ## Constraints to carry into the release notes
 
