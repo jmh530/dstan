@@ -1,14 +1,23 @@
-# Compile and run your first model on native Windows x64
+# Set up DStan on native Windows x64
 
-DUB builds the D application with a D compiler and its ImportC preprocessor. To compile a `.stan` file, TinyStan also needs **GNU Make and a 64-bit C++17 compiler**. In the setup below, `make.exe` and `g++.exe` come from w64devkit and are on the current PowerShell session's `PATH`. As in the CmdStan installation guide, you can verify the tools by checking their versions and then compiling and sampling a small model. [CmdStan installation guide](https://mc-stan.org/docs/cmdstan-guide/installation.html)
+Use PowerShell for these steps. LDC and DUB build the D application. GNU Make and MinGW-w64 build the Stan model, and the application loads the resulting DLL. If you use a Linux shell in WSL, follow the [Ubuntu guide](ubuntu.md).
 
 ## Install the tested toolchain
 
 Use a writable directory without spaces for TinyStan and the DStan checkout. The commands below use `C:/stan` as the parent directory. The Windows CI job uses the same layout under its temporary directory. [Windows integration workflow](../.github/workflows/test.yml)
 
-1. Install Windows x64 LDC 1.43.0 and put its `bin` directory on `PATH` for `ldc2.exe` and `dub.exe`. The verified setup used Visual Studio 2022 Build Tools with the x64 MSVC tools and Windows SDK. LDC found `cl.exe` there to preprocess DStan's TinyStan C header. [LDC 1.43.0](https://github.com/ldc-developers/ldc/releases/tag/v1.43.0) · [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) · [DStan compiler requirements](../README.md#build-the-d-library)
-2. Extract `w64devkit-x64-2.11.0.7z.exe` so that `C:/stan/w64devkit/bin` contains `make.exe` and `g++.exe`. Install Git for Windows for its MSYS shell. TinyStan's bundled TBB failed its runtime-version check with the default w64devkit shell and built successfully with Git's shell. [w64devkit 2.11.0](https://github.com/skeeto/w64devkit/releases/tag/v2.11.0) · [Git for Windows](https://gitforwindows.org/)
-3. Extract the complete release asset `tinystan-0.3.3.tar.gz` so that `C:/stan/tinystan-0.3.3` contains `Makefile`, `src/version.hpp` and `stan/lib/stan_math`. GitHub's automatic source archives omit the Stan dependencies. On first use, Make downloads the Stan translator with `curl` if `bin/stanc.exe` is missing. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
+### D compiler and preprocessor
+
+Install Windows x64 LDC 1.43.0 and put its `bin` directory on `PATH` for `ldc2.exe` and `dub.exe`. The verified setup used Visual Studio 2022 Build Tools with the x64 MSVC tools and Windows SDK. LDC found `cl.exe` there to preprocess DStan's TinyStan C header. [LDC 1.43.0](https://github.com/ldc-developers/ldc/releases/tag/v1.43.0) · [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+
+
+### GNU Make, C++ and the build shell
+
+Extract `w64devkit-x64-2.11.0.7z.exe` so that `C:/stan/w64devkit/bin` contains `make.exe` and `g++.exe`. Install Git for Windows for its MSYS shell. TinyStan's bundled TBB failed its runtime-version check with the default w64devkit shell and built successfully with Git's shell. [w64devkit 2.11.0](https://github.com/skeeto/w64devkit/releases/tag/v2.11.0) · [Git for Windows](https://gitforwindows.org/)
+
+### TinyStan
+
+Extract the complete release asset `tinystan-0.3.3.tar.gz` so that `C:/stan/tinystan-0.3.3` contains `Makefile`, `src/version.hpp` and `stan/lib/stan_math`. GitHub's automatic source archives omit the Stan dependencies. On first use, Make downloads the Stan translator with `curl` if `bin/stanc.exe` is missing. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 
 ## Verify the tools in PowerShell
 

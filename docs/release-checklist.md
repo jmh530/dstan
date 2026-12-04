@@ -106,6 +106,6 @@ On native Windows and Ubuntu/WSL x86-64, the API reference built with DMD 2.114.
 
 The native Windows setup compiled a fresh `normal.stan` with GNU Make 4.4.1 and GCC 16.2.0 from w64devkit 2.11.0, reusing TinyStan's built dependencies. The example, real-model suite, interrupt tests and standalone consumer passed with only the TBB directory supplied to the loader. [Windows setup](windows.md)
 
-On Ubuntu 24.04 x86-64 under WSL, GNU Make 4.3, GCC 13.3.0 and LDC 1.43.0 passed the C++17 compile-and-run check and core unit tests. The normal model built from fresh source and sampled successfully both directly and through a Stan `#include`. The macOS instructions were shell syntax-checked. Native execution on Intel and Apple silicon remains unverified. [Ubuntu and macOS toolchain checks](ubuntu-macos.md)
+On Ubuntu 24.04 x86-64 under WSL, GNU Make 4.3, GCC 13.3.0 and LDC 1.43.0 passed the C++17 compile-and-run check and core unit tests. The normal model built from fresh source and sampled successfully both directly and through a Stan `#include`. The macOS instructions were shell syntax-checked. Native execution on Intel and Apple silicon remains unverified. [Ubuntu toolchain checks](ubuntu.md) · [macOS toolchain checks](macos.md)
 
 After each merge, fast-forward the clean local base, verify integration, remove only completed local branches and worktrees, retain reusable caches, and update this checklist.
