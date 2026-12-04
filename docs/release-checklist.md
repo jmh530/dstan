@@ -34,6 +34,8 @@ All eight hosted jobs passed at the platform qualification milestone. The later 
 
 ## Where to find the evidence
 
+The [manual Apple silicon workflow](../.github/workflows/macos.yml) checks the core tests and the normal-model tutorial with LDC 1.43.0 and TinyStan 0.3.3. During review, the workflow YAML and shell commands passed local syntax checks. The output check accepted the expected shape and mean and rejected an incorrect shape and an out-of-range, missing or NaN mean. Record the first successful native run here before listing that configuration as tested.
+
 The getting-started tutorial, platform guides and user manual merged in [PR #39](https://github.com/jmh530/dstan/pull/39). The tree at merge commit `ba425db` matched the reviewed branch tip `407c54e`.
 
 [PR #40](https://github.com/jmh530/dstan/pull/40) clarified the exact model library versions and the Windows x86-64 build target. The tree at merge commit `1be412c` matched the reviewed branch tip `2c16b3e`.
