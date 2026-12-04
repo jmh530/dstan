@@ -62,3 +62,5 @@ file examples/normal/dstan-normal "$model_dir/normal_model.so"
 ```
 
 A successful run prints shape `[1, 4000, 8]` and a posterior mean for `theta` near 2.5. TinyStan names the compiled library `normal_model.so`. Check that `file` lists compatible architectures for the executable and the library, with Mach-O format. If loading fails, inspect the dependencies with `otool -L "$model_dir/normal_model.so"`.
+
+Continue with [the D example](getting-started.md#follow-one-run-in-d) to see where the eight columns come from.

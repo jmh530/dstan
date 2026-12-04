@@ -65,3 +65,5 @@ The build writes `normal_model.so` beside the source. It is a native Windows DLL
 The argument `$tbb` tells the Windows loader where to find `tbb.dll`. It was the only additional DLL directory needed for this build. To run a precompiled model, pass its library path directly to `Model` and supply the directories containing its runtime DLLs. At load time, paths may contain spaces and accept either slash direction.
 
 If loading fails with Windows error 126, inspect the binary with `objdump -p .\tests\models\normal_model.so | Select-String 'DLL Name:'` and check that Windows can find those DLLs and their dependencies. A different toolchain can produce a model that also needs a MinGW runtime DLL directory.
+
+Continue with [the D example](getting-started.md#follow-one-run-in-d) to see how the program reads the sampled values.
