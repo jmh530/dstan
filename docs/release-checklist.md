@@ -36,6 +36,8 @@ All eight hosted jobs passed at the platform qualification milestone. The later 
 
 The getting-started tutorial, platform guides and user manual merged in [PR #39](https://github.com/jmh530/dstan/pull/39). The tree at merge commit `ba425db` matched the reviewed branch tip `407c54e`.
 
+[PR #40](https://github.com/jmh530/dstan/pull/40) clarified the exact model library versions and the Windows x86-64 build target. The tree at merge commit `1be412c` matched the reviewed branch tip `2c16b3e`.
+
 The implementation and test records are in the merged changes for [Windows loading](https://github.com/jmh530/dstan/pull/32), [draw access](https://github.com/jmh530/dstan/pull/33), [native input](https://github.com/jmh530/dstan/pull/34), [build revisions](https://github.com/jmh530/dstan/pull/35) and [external applications](https://github.com/jmh530/dstan/pull/36). The [CI workflow](../.github/workflows/test.yml) contains the commands for the ABI fixtures, real models, interrupt tests and Python comparisons.
 
-After an authorized post-merge cleanup, verify the integrated tree and synchronized local master, remove only completed branches and worktrees, retain active work and reusable caches, and update this checklist.
+Include checklist updates in the PR they describe, using the verification results available before merge.
