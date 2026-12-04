@@ -24,7 +24,7 @@ Each publication step needs separate maintainer approval.
 | Interrupt sampling and use the model again | Ubuntu passed SIGINT checks. Native Windows passed Ctrl+C and Ctrl+Break checks. Each event was tested with one and two workers. |
 | Install from a source package | A clean DUB home resolved the exact 0.1.0 dependency from the archive via `dub add-local`. The application built and sampled on both platforms. The archive contained the original license, upstream headers and notice, and no compiled artifacts. |
 
-All eight hosted jobs passed at the platform qualification milestone. The later toolchain checks also compiled fresh normal models on Windows and Ubuntu. CI runs the core tests on Windows and Ubuntu with DMD and LDC, and the real-model suites on both with LDC. The macOS instructions received a separate shell syntax check. Native macOS testing remains open. [Hosted CI run](https://github.com/jmh530/dstan/actions/runs/46417432545) · [Windows tools](windows.md) · [Ubuntu tools](ubuntu.md) · [macOS checks](macos.md)
+All eight hosted jobs passed at the platform qualification milestone. The later toolchain checks also compiled fresh normal models on Windows and Ubuntu. CI runs the core tests on Windows and Ubuntu with DMD and LDC, and the real-model suites on both with LDC. [Hosted CI run](https://github.com/jmh530/dstan/actions/runs/46417432545) · [Windows tools](windows.md) · [Ubuntu tools](ubuntu.md) · [macOS checks](macos.md)
 
 ## Constraints to carry into the release notes
 
@@ -34,7 +34,7 @@ All eight hosted jobs passed at the platform qualification milestone. The later 
 
 ## Where to find the evidence
 
-The [manual Apple silicon workflow](../.github/workflows/macos.yml) checks the core tests and the normal-model tutorial with LDC 1.43.0 and TinyStan 0.3.3. During review, the workflow YAML and shell commands passed local syntax checks. The output check accepted the expected shape and mean and rejected an incorrect shape and an out-of-range, missing or NaN mean. Record the first successful native run here before listing that configuration as tested.
+The [manual Apple silicon workflow](../.github/workflows/macos.yml) checks the core tests and the normal-model tutorial with LDC 1.43.0 and TinyStan 0.3.3. During review, the workflow YAML and shell commands passed local syntax checks. The output check accepted the expected shape and mean and rejected an incorrect shape and an out-of-range, missing or NaN mean. On macOS 15.8.2 the core tests passed, and the arm64 application loaded the arm64 model library and returned shape `[1, 4000, 8]` with a posterior mean of 2.47669 for `theta`. [First Apple silicon run](https://github.com/jmh530/dstan/actions/runs/47445901312)
 
 The getting-started tutorial, platform guides and user manual merged in [PR #39](https://github.com/jmh530/dstan/pull/39). The tree at merge commit `ba425db` matched the reviewed branch tip `407c54e`.
 
