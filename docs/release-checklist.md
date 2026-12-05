@@ -40,6 +40,8 @@ All eight hosted jobs passed at the platform qualification milestone. The later 
 
 The [manual Apple silicon workflow](../.github/workflows/macos.yml) checks the core tests and the normal-model tutorial with LDC 1.43.0 and TinyStan 0.3.3. During review, the workflow YAML and shell commands passed local syntax checks. The output check accepted the expected shape and mean and rejected an incorrect shape and an out-of-range, missing or NaN mean. On macOS 15.8.2 the core tests passed, and the arm64 application loaded the arm64 model library and returned shape `[1, 4000, 8]` with a posterior mean of 2.47669 for `theta`. [First Apple silicon run](https://github.com/jmh530/dstan/actions/runs/47445901312)
 
+The manual Apple silicon workflow now includes the SIGINT probe. During review, the new step passed on Ubuntu under WSL with LDC 1.43.0 and TinyStan 0.3.3. With both one and two workers, sampling reported interrupt category 2, the prior signal handler ran again, and a second fit on the same model succeeded. The Apple silicon interrupt run is pending.
+
 The getting-started tutorial, platform guides and user manual merged in [PR #39](https://github.com/jmh530/dstan/pull/39). The tree at merge commit `ba425db` matched the reviewed branch tip `407c54e`.
 
 [PR #40](https://github.com/jmh530/dstan/pull/40) clarified the exact model library versions and the Windows x86-64 build target. The tree at merge commit `1be412c` matched the reviewed branch tip `2c16b3e`.
