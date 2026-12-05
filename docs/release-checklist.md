@@ -4,8 +4,10 @@ We tested the core library, ran real Stan models and built and ran a standalone 
 
 ## Before publishing
 
-- [ ] Check the `dstan` name on the DUB registry again. The registry reported no package on December 2, 2026. [DUB package lookup](https://code.dlang.org/packages/dstan)
-- [ ] Confirm that the candidate revision includes the changes listed under Completed checks and that its CI checks pass. Check the version, license, platform matrix and known limitations against the release notes.
+- [x] Check the `dstan` name on the DUB registry. On December 4, 2026 the registry returned HTTP 404 with “Package/Version not found.” [DUB package lookup](https://code.dlang.org/api/packages/dstan/info)
+- [x] Review the candidate version, license, platform coverage and known limitations against the release notes.
+
+Before tagging, verify that the merged tree matches the reviewed candidate and that CI passed on the exact commit to be tagged. Report the commit and CI result in the release handoff.
 
 Each publication step needs separate maintainer approval.
 
@@ -14,6 +16,8 @@ Each publication step needs separate maintainer approval.
 - [ ] Publish the DUB package and check the versioned dependency from a clean application.
 
 ## Completed checks
+
+All eight Windows and Ubuntu CI jobs passed on `ac8590d`. Its source archive contained 53 files, including the DUB manifest, the DStan license, both TinyStan headers and their upstream notice. The manifest declares BSD-3-Clause and requires D frontend 2.112.0 or later. [Candidate CI run](https://github.com/jmh530/dstan/actions/runs/47452109359)
 
 | What a user needs to do | What was verified |
 | --- | --- |
