@@ -54,3 +54,8 @@ jobs:
           if len(means) != 1 or not abs(means[0] - 2.5) < 0.1:
               sys.exit(f"Expected one posterior mean within 0.1 of 2.5, got {means}")
           PY
+
+      - name: Verify SIGINT and same-model recovery
+        run: |
+          dub build --root=tests/integration --compiler="$DC"
+          python3 tests/interrupt/run.py tests/integration/dstan-integration
