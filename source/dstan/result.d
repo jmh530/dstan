@@ -429,4 +429,14 @@ unittest
     assertThrown(checkedCount(int.max, 1, int.max));
     static if (size_t.sizeof == 8)
         assert(checkedCount(2, 1, int.max) == 2 * cast(size_t)int.max);
+
+    // Keep each chain within TinyStan's signed-int limit while making the
+    // byte limit reachable with a positive int chain count on either target.
+    enum columns = 8;
+    enum draws = size_t.sizeof == 8 ? int.max / columns : 1;
+    enum size_t perChain = draws * columns;
+    enum int maxChains = size_t.max / (perChain * double.sizeof);
+    static assert(maxChains > 0 && maxChains < int.max);
+    assert(checkedCount(maxChains, draws, columns) == maxChains * perChain);
+    assertThrown(checkedCount(maxChains + 1, draws, columns));
 }

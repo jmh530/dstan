@@ -52,4 +52,6 @@ The README uses a plain Markdown link for the getting-started tutorial. The DUB 
 
 The Laplace ABI test checks the largest parameter count for which the Hessian byte count fits in `size_t`. At that limit the fixture returns one draw. At one parameter above it, both the draws-only and Hessian-returning calls reject the request. The core and ABI suites passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0. The draws-only test also caught a change that limited the size check to calls that return a Hessian.
 
+The NUTS draw-buffer test checks the largest chain count whose total byte count fits in `size_t` for a fixed number of draws and columns. It verifies the returned element count and rejects one more chain without allocating draws. All four core test modules passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0 and `TINYSTAN` unset.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
