@@ -45,6 +45,12 @@ TINYSTAN_PUBLIC TinyStanModel *tinystan_create_model(
     if (strcmp(data, "{\"free\":2147483648}") == 0) model = &too_large_for_nuts;
     static TinyStanModel large_pathfinder = {0, 2147483647};
     if (strcmp(data, "{\"free\":2147483647}") == 0) model = &large_pathfinder;
+    /* floor(sqrt(SIZE_MAX / sizeof(double))) for 64- and 32-bit size_t. */
+    enum { hessian_limit = sizeof(size_t) == 8 ? 1518500249 : 23170 };
+    static TinyStanModel last_hessian = {0, hessian_limit};
+    static TinyStanModel first_oversized_hessian = {0, hessian_limit + 1};
+    if (strcmp(data, "{\"hessian\":\"limit\"}") == 0) model = &last_hessian;
+    if (strcmp(data, "{\"hessian\":\"oversized\"}") == 0) model = &first_oversized_hessian;
 #ifdef _WIN32
     model->marker = dstan_runtime_marker();
 #endif
