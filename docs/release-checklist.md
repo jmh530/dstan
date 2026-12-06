@@ -48,4 +48,6 @@ The getting-started tutorial, platform guides and user manual merged in [PR #39]
 
 The implementation and test records are in the merged changes for [Windows loading](https://github.com/jmh530/dstan/pull/32), [draw access](https://github.com/jmh530/dstan/pull/33), [native input](https://github.com/jmh530/dstan/pull/34), [build revisions](https://github.com/jmh530/dstan/pull/35) and [external applications](https://github.com/jmh530/dstan/pull/36). The [CI workflow](../.github/workflows/test.yml) contains the commands for the ABI fixtures, real models, interrupt tests and Python comparisons.
 
+The README uses a plain Markdown link for the getting-started tutorial. The DUB registry renders plain relative links correctly on the v0.1.0 package page. [Upstream renderer fix](https://github.com/vibe-d/vibe-inet/pull/24)
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
