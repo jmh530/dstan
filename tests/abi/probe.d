@@ -320,9 +320,22 @@ private void checkOptimizerSettings(ref Model model)
 
 private void checkLaplaceOptions(string path)
 {
-    import std.exception : assertThrown;
+    import std.exception : assertThrown, collectExceptionMsg;
     auto model = Model(path, `{"hessian":true}`);
     enum json = `{"adapt":1}`;
+    // Stan computes the Hessian even when only draws are requested. The
+    // fixture reports the parameter count but writes just one five-value row.
+    auto atLimit = Model(path, `{"hessian":"limit"}`);
+    auto aboveLimit = Model(path, `{"hessian":"oversized"}`);
+    enum size_t expectedLimit = size_t.sizeof == 8 ? 1_518_500_249 : 23_170;
+    enforce(atLimit.numFreeParams == expectedLimit, "Expected the at-limit Hessian fixture");
+    enforce(aboveLimit.numFreeParams == expectedLimit + 1, "Expected the oversized Hessian fixture");
+    LaplaceOptions oneDraw;
+    oneDraw.draws = 1;
+    enforce(atLimit.laplaceSample(json, false, oneDraw).shape == [1, 1, 5]);
+    enum oversizedHessian = "Laplace Hessian exceeds supported dimensions";
+    enforce(collectExceptionMsg(aboveLimit.laplaceSample(json, false, oneDraw)) == oversizedHessian);
+    enforce(collectExceptionMsg(aboveLimit.laplaceSampleWithHessian(json, false, oneDraw)) == oversizedHessian);
     auto defaults = model.laplaceSample(json, false);
     enforce(defaults.shape == [1, 1000, 5] && defaults.values[0 .. 5] == [1, 0, 1, 0, 1]);
     LaplaceOptions options;

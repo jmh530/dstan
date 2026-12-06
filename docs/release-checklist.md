@@ -50,4 +50,6 @@ The implementation and test records are in the merged changes for [Windows loadi
 
 The README uses a plain Markdown link for the getting-started tutorial. The DUB registry renders plain relative links correctly on the v0.1.0 package page. [Upstream renderer fix](https://github.com/vibe-d/vibe-inet/pull/24)
 
+The Laplace ABI test checks the largest parameter count for which the Hessian byte count fits in `size_t`. At that limit the fixture returns one draw. At one parameter above it, both the draws-only and Hessian-returning calls reject the request. The core and ABI suites passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0. The draws-only test also caught a change that limited the size check to calls that return a Hessian.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
