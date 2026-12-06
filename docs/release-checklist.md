@@ -54,4 +54,6 @@ The Laplace ABI test checks the largest parameter count for which the Hessian by
 
 The NUTS draw-buffer test checks the largest chain count whose total byte count fits in `size_t` for a fixed number of draws and columns. It verifies the returned element count and rejects one more chain without allocating draws. All four core test modules passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0 and `TINYSTAN` unset.
 
+DStan now uses a dedicated inference lock. The core and ABI suites, including concurrent calls on separate models, passed with LDC 1.43.0 on Windows x64 and Ubuntu x86-64 under WSL and with DMD 2.112.0 on Ubuntu. The Ubuntu LDC real-model integration suite passed. With a temporary C11-preprocessed import, GDC 16.2 also passed the Ubuntu core and ABI suites and the normal-model tutorial. The previous lock on `typeid(Model)` crashed in GDC's runtime on entry to sampling.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.

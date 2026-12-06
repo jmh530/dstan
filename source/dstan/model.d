@@ -6,6 +6,14 @@ import dstan.result;
 import dstan.internal.tinystan;
 import std.string : fromStringz, split, strip, toStringz;
 
+// TinyStan temporarily installs process-wide interrupt handlers during inference.
+private shared Object inferenceLock;
+
+shared static this()
+{
+    inferenceLock = new shared Object;
+}
+
 /// Euclidean metric used by NUTS on the unconstrained parameter scale.
 enum Metric
 {
@@ -381,7 +389,7 @@ struct Model
         scope(exit) GC.removeRange(&buffers);
         TinyStanError* error;
         int status;
-        synchronized (typeid(Model))
+        synchronized (inferenceLock)
         {
             version (Windows)
                 if (options.threads != 1) lib.retainSamplingRuntime();
@@ -445,7 +453,7 @@ struct Model
         scope(exit) GC.removeRange(&buffers);
         TinyStanError* error;
         int status;
-        synchronized (typeid(Model))
+        synchronized (inferenceLock)
         {
             version (Windows)
                 if (options.threads != 1) lib.retainSamplingRuntime();
@@ -616,7 +624,7 @@ struct Model
         scope(exit) GC.removeRange(&buffers);
         TinyStanError* error;
         int status;
-        synchronized (typeid(Model))
+        synchronized (inferenceLock)
         {
             version (Windows)
                 if (options.threads != 1) lib.retainSamplingRuntime();
@@ -823,14 +831,13 @@ struct Model
         scope(exit) GC.removeRange(&buffers);
         TinyStanError* error;
         int status;
-        // Upstream installs process-wide interrupt handlers. All DStan calls share this lock.
         const chainWidth = output.length / options.chains;
         // The synchronous writer appends complete rows to each chain's block.
         // divergent__ is always zero or one. Mark its slot in the final row
         // even in reused caller storage, where old draws may look valid.
         const lastDivergent = chainWidth - columns.length + 5;
         const metricWidth = inverseMetric.length / options.chains;
-        synchronized (typeid(Model))
+        synchronized (inferenceLock)
         {
             version (Windows)
                 if (options.chains > 1 || options.threads != 1)
