@@ -1,11 +1,11 @@
-name: macOS normal model
+name: macOS integration
 on: workflow_dispatch
 
 permissions:
   contents: read
 
 jobs:
-  normal-model:
+  apple-silicon:
     runs-on: macos-15
     defaults:
       run:
@@ -24,6 +24,13 @@ jobs:
           dub --version
           env -u TINYSTAN dub test --compiler="$DC"
 
+      - name: Verify loader failures and sampling ABI
+        run: |
+          clang -dynamiclib -DPATCH=2 -Isource/dstan/internal tests/abi/fixture.c -o "$RUNNER_TEMP/wrong.dylib"
+          clang -dynamiclib -DPATCH=3 -Isource/dstan/internal tests/abi/fixture.c -o "$RUNNER_TEMP/missing.dylib"
+          clang -dynamiclib -Isource/dstan/internal tests/abi/sampling.c -o "$RUNNER_TEMP/sampling.dylib"
+          dub run --root=tests/abi --compiler="$DC" -- "$RUNNER_TEMP/wrong.dylib" "$RUNNER_TEMP/missing.dylib" "$RUNNER_TEMP/sampling.dylib"
+
       - name: Set up TinyStan 0.3.3
         run: |
           command -v gmake >/dev/null || brew install make
@@ -35,10 +42,9 @@ jobs:
 
       - name: Compile and sample the tutorial model
         run: |
-          cp tests/models/normal.stan "$RUNNER_TEMP/normal.stan"
-          dub run --root=examples/normal --compiler="$DC" -- "$RUNNER_TEMP/normal.stan" | tee "$RUNNER_TEMP/normal-output"
+          dub run --root=examples/normal --compiler="$DC" -- "$PWD/tests/models/normal.stan" | tee "$RUNNER_TEMP/normal-output"
           lipo examples/normal/dstan-normal -verify_arch arm64
-          lipo "$RUNNER_TEMP/normal_model.so" -verify_arch arm64
+          lipo tests/models/normal_model.so -verify_arch arm64
 
       - name: Check the draw shape and posterior mean
         run: |
@@ -55,7 +61,9 @@ jobs:
               sys.exit(f"Expected one posterior mean within 0.1 of 2.5, got {means}")
           PY
 
+      - name: Run the real-model integration suite
+        run: dub run --root=tests/integration --compiler="$DC" -- "$PWD/tests/models"
+
       - name: Verify SIGINT and same-model recovery
         run: |
-          dub build --root=tests/integration --compiler="$DC"
           python3 tests/interrupt/run.py tests/integration/dstan-integration
