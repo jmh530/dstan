@@ -125,6 +125,8 @@ TinyStan 0.3.3 supports one Pathfinder path through DStan. Setting `options.path
 
 Set `options.maxHistorySize` to the number of L-BFGS inverse-Hessian updates to retain (default five). `options.initialStepSize` sets the initial line-search step (default `0.001`). Both must be positive, and the step size must be finite.
 
+Stan allocates two matrices with one row per unconstrained parameter and one column per history slot before the first iteration. Reducing `maxIterations` alone does not shrink these allocations. DStan rejects history settings that can require a matrix whose byte count exceeds `size_t.max`.
+
 ```d
 PathfinderOptions options;
 options.draws = 100;
@@ -155,7 +157,7 @@ assert(mode.names == ["lp__", "converged__", "theta"]);
 double thetaAtMode = mode["theta"];
 ```
 
-L-BFGS is the default. Set `options.algorithm` to `OptimizationAlgorithm.bfgs` or `OptimizationAlgorithm.newton` to select another optimizer. Each returns the same named row for use with Laplace sampling. Newton requires 1 to 46,341 unconstrained parameters. Its dense Hessian can exhaust available memory at smaller sizes.
+L-BFGS is the default. Set `options.algorithm` to `OptimizationAlgorithm.bfgs` or `OptimizationAlgorithm.newton` to select another optimizer. Each returns the same named row for use with Laplace sampling. Newton requires 1 to 46,341 unconstrained parameters. BFGS requires the byte count of its dense inverse Hessian approximation to fit in `size_t`. Both methods can exhaust available memory at smaller sizes.
 
 `options.maxHistorySize` controls how many recent inverse-Hessian updates L-BFGS retains. It defaults to five and must be positive for L-BFGS. A smaller history uses less memory. BFGS and Newton ignore this setting.
 
