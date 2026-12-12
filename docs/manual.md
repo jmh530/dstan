@@ -222,9 +222,26 @@ When migrating a brace initializer, pass its fields to the constructor in the sa
 
 ## Viewing draws with Mir
 
-The [Mir example](../examples/mir-draws/source/columns.d) uses `fit.values.sliced(fit.shape)` to view the existing array as chains, saved draws and columns. Selecting one chain and a named column from `fit.savedWarmup` onward gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. Only the example depends on mir-algorithm.
+The [Mir example](../examples/mir-draws/source/app.d) runs four chains and saves warmup. Its [column view](../examples/mir-draws/source/columns.d) uses `fit.values.sliced(fit.shape)` to view the existing array as chains, saved draws and columns. Selecting one chain and a named column from `fit.savedWarmup` onward gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. Only the example depends on mir-algorithm and mir-stat.
 
-Run the layout test with `dub test --root=examples/mir-draws`. To sample the normal model and print each chain's posterior mean, use the normal example command for your platform with `--root=examples/mir-draws`.
+The example prints the model name, chain count, iteration settings and total posterior draws. Its table follows [RStan's default quantiles](https://mc-stan.org/rstan/reference/print.stanfit.html) and includes the log posterior (`lp__`). For each row the [summary functions](../examples/mir-draws/source/summaries.d) pool 4,000 posterior draws per chain into a temporary array, then compute the mean, sample standard deviation and 2.5th, 25th, 50th, 75th and 97.5th percentiles. Type 7 quantile selection can rearrange that array without disturbing the original draw order. The table displays `x[1]` and `x[2]` for the correlated model. Use `x.1` and `x.2` for column lookup.
+
+The NUTS diagnostics read the posterior views directly to count divergences and transitions reaching the configured maximum tree depth separately for each chain. These counts alone cannot establish convergence. The example does not compute Monte Carlo standard errors, effective sample sizes or R-hat.
+
+Run `dub test --root=examples/mir-draws` for the layout and summary tests. For the normal model, use the [tutorial commands](getting-started.md) with `--root=examples/mir-draws`. To summarize both `x.1` and `x.2`, keep the filename `correlated.stan` so the example selects the [two-parameter model](../tests/models/correlated.stan). From the repository root, use the same platform setup as the tutorial.
+
+On Ubuntu or macOS, use the tutorial's temporary model directory.
+
+```sh
+cp tests/models/correlated.stan "$model_dir/"
+dub run --root=examples/mir-draws --compiler="$dc" -- "$model_dir/correlated.stan"
+```
+
+On Windows, include the TBB directory.
+
+```powershell
+dub run --root=examples/mir-draws --arch=x86_64 "--compiler=$dc" -- "$PWD/tests/models/correlated.stan" $tbb
+```
 
 ## Interrupts
 
