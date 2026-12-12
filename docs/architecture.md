@@ -66,6 +66,8 @@ Laplace sampling accepts a complete optimizer result or a constrained JSON mode 
 
 ### Pathfinder
 
+For `p` unconstrained parameters and history capacity `m`, Stan 2.39.0 allocates two `p × m` matrices. The active history length `h` grows to at most `min(m, maxIterations)`. Stan factors `h × h` matrices and uses a `2h × p` workspace when `2h < p` or a dense `p × p` approximation otherwise. DStan checks each matrix's byte count before calling TinyStan. The checks bound individual allocations and make no guarantee about available memory.
+
 DStan supports a single unresampled path. The multi-path writer in the pinned Stan release has a shutdown race, even with a single worker. Single-path inference has a different risk. If generated quantities fail late in a run, Stan can replay earlier draws and still report success. DStan checks the row count and target-density column before returning the result. [Supported Pathfinder options](manual.md#pathfinder)
 
 <details>

@@ -318,6 +318,28 @@ private void checkOptimizerSettings(ref Model model)
     }
 }
 
+private void checkWorkspaceLimits(string path)
+{
+    import std.exception : collectExceptionMsg;
+    // Only the reported dimension changes. The fixture writes one small row.
+    auto atLimit = Model(path, `{"hessian":"limit"}`);
+    auto aboveLimit = Model(path, `{"hessian":"oversized"}`);
+    OptimizeOptions full;
+    full.algorithm = OptimizationAlgorithm.bfgs;
+    enforce(atLimit.optimize(full).values[1] == bfgs);
+    enforce(collectExceptionMsg(aboveLimit.optimize(full)) ==
+        "BFGS inverse Hessian exceeds supported dimensions");
+    enforce(aboveLimit.optimize().values[1] == lbfgs);
+
+    PathfinderOptions options;
+    options.draws = 1;
+    options.maxHistorySize = cast(int)(size_t.max / double.sizeof / aboveLimit.numFreeParams);
+    enforce(aboveLimit.pathfinder(options)[0, 0, 4] == options.maxHistorySize);
+    ++options.maxHistorySize;
+    enforce(collectExceptionMsg(aboveLimit.pathfinder(options)) ==
+        "Pathfinder history matrices exceed supported dimensions");
+}
+
 private void checkLaplaceOptions(string path)
 {
     import std.exception : assertThrown, collectExceptionMsg;
@@ -371,6 +393,7 @@ private void checkSampling(string[] paths)
     checkNutsSettings(model);
     checkPathfinder(model);
     checkPathfinderSettings(model);
+    checkWorkspaceLimits(paths[0]);
     auto noParams = Model(paths[0], `{"free":0}`);
     import std.exception : collectExceptionMsg;
     enforce(collectExceptionMsg(noParams.pathfinder()) == "Unsupported Pathfinder parameter count");

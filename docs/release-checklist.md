@@ -70,4 +70,8 @@ With LDC 1.43.0 and `TINYSTAN` unset, all four core test modules and both [Mir e
 
 The Mir example now prints the five default RStan quantiles, model and iteration details, and a final `lp__` row. The Ubuntu correlated-model run reported 16,000 post-warmup draws, with medians of 0.01 for `x[1]`, 0.02 for `x[2]` and -0.70 for `lp__`.
 
+DStan checks the byte counts of Pathfinder history matrices and the full BFGS inverse Hessian approximation before inference. The ABI probe tests the largest representable history capacity for a fixed parameter count and the largest representable BFGS dimension. It verifies that DStan accepts each limit and rejects the next value without allocating large matrices. Unit tests cover sparse and dense Pathfinder workspaces and the effect of the iteration limit.
+
+With LDC 1.43.0, core tests with `TINYSTAN` unset and the ABI suites passed on native Windows x64 and Ubuntu x86-64 under WSL. The real-model integration suite passed on Ubuntu with TinyStan 0.3.3. In separate Ubuntu builds, removing either size check caused the corresponding ABI assertion to fail. The probe passed with both checks restored.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.

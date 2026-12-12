@@ -137,6 +137,37 @@ struct PathfinderOptions
     int threads = 1;          /// Requested Stan thread count, positive or -1 for available cores.
 }
 
+// Stan 2.39.0 allocates Ykt and Skt at the configured history capacity
+// before iterating. Only the active history h enters the square h-by-h
+// factors and the sparse (2h)-by-p or dense p-by-p approximation.
+private bool pathfinderHistoryFits(size_t p, int capacity, int iterations) @safe
+{
+    import std.algorithm.comparison : min;
+    enum limit = size_t.max / double.sizeof;
+    const size_t h = min(capacity, iterations);
+    return capacity <= limit / p && h <= limit / h && min(2 * h, p) <= limit / p;
+}
+
+unittest
+{
+    enum size_t limit = size_t.max / double.sizeof;
+    enum int side = size_t.sizeof == 8 ? 1_518_500_249 : 23_170;
+    // A short run limits active history, but not the initial allocation.
+    enum size_t p = size_t(side) + 1;
+    enum int columns = cast(int)(limit / p);
+    assert(pathfinderHistoryFits(p, columns, 1));
+    assert(!pathfinderHistoryFits(p, columns + 1, 1));
+    enum size_t wide = side + side / 4;
+    enum int sparseLimit = cast(int)(limit / wide / 2);
+    assert(pathfinderHistoryFits(wide, sparseLimit + 1, sparseLimit));
+    assert(!pathfinderHistoryFits(wide, sparseLimit + 1, sparseLimit + 1));
+    // The dense approximation stops growing at p, while history factors
+    // can still grow past p.
+    assert(pathfinderHistoryFits(side, side, int.max));
+    assert(!pathfinderHistoryFits(p, columns, columns));
+    assert(!pathfinderHistoryFits(1, side + 1, int.max));
+}
+
 /// Algorithm used to find a mode of the selected log objective.
 enum OptimizationAlgorithm
 {
@@ -361,6 +392,8 @@ struct Model
         const blockDraws = max(options.elboDraws, draws - options.elboDraws);
         if (max(numFreeParams, size_t(2)) > size_t.max / double.sizeof / blockDraws)
             throw new Exception("Pathfinder approximation draws exceed supported dimensions");
+        if (!pathfinderHistoryFits(numFreeParams, options.maxHistorySize, options.maxIterations))
+            throw new Exception("Pathfinder history matrices exceed supported dimensions");
         auto storage = new double[capacity * names.length];
         const count = size_t(draws) * names.length;
         runPathfinder(storage, options, inits);
@@ -431,6 +464,9 @@ struct Model
         const p = numFreeParams;
         if (options.algorithm == OptimizationAlgorithm.newton && (p == 0 || p - 1 > int.max / p))
             throw new Exception("Newton requires 1 to 46,341 unconstrained parameters");
+        // Full BFGS updates a dense p-by-p inverse Hessian.
+        if (options.algorithm == OptimizationAlgorithm.bfgs && p && p > size_t.max / double.sizeof / p)
+            throw new Exception("BFGS inverse Hessian exceeds supported dimensions");
         if (options.initialValues.length)
             options.initialValues = checkedJsonObject(options.initialValues);
 
