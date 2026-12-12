@@ -58,6 +58,6 @@ DStan now uses a dedicated inference lock. The core and ABI suites, including co
 
 DUB reports John Michael Hall as maintainer, and the README credits Codex with generating the implementation under his direction. All four core test modules passed on Windows with LDC 1.43.0.
 
-With the documented C11 import setup, GDC 16.2 passed the core and ABI tests on Ubuntu x86-64 under WSL. A fresh DUB consumer built without TinyStan and sampled a real model with TinyStan 0.3.3. With `DSTAN_GDC_IMPORT_DIR` unset, the core tests and downstream consumer builds passed with LDC 1.43.0 on Windows and Ubuntu and with DMD 2.112.0 on Ubuntu.
+With the documented C11 import setup, GDC 16.2 passed the core and ABI tests on Ubuntu x86-64 under WSL. The [Debian sid CI step](https://github.com/jmh530/dstan/actions/runs/48909687009/job/150421602516) also passed the core tests and built a fresh downstream consumer at `b14d20a`. A fresh DUB consumer built without TinyStan and sampled a real model with TinyStan 0.3.3. With `DSTAN_GDC_IMPORT_DIR` unset, the core tests and downstream consumer builds passed with LDC 1.43.0 on Windows and Ubuntu and with DMD 2.112.0 on Ubuntu.
 
 Include checklist updates in the PR they describe, using the verification results available before merge.
