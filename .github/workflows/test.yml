@@ -1,6 +1,24 @@
 name: Test
 on: [push, pull_request]
 jobs:
+  gdc:
+    name: Experimental GDC consumer
+    runs-on: ubuntu-24.04
+    container: debian:sid
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          apt-get update
+          apt-get install -y gdc-16 dub python3
+          dc=/usr/bin/gdc-16
+          "$dc" --version
+          export DSTAN_GDC_IMPORT_DIR="$(mktemp -d)"
+          mkdir -p "$DSTAN_GDC_IMPORT_DIR/dstan/internal"
+          "$dc" -std=c11 -E -x c source/dstan/internal/tinystan.h -o "$DSTAN_GDC_IMPORT_DIR/dstan/internal/tinystan.i"
+          env -u TINYSTAN dub test --compiler="$dc"
+          python3 tests/consumer/run.py --compiler "$dc" --build-only
+
   unit:
     strategy:
       matrix:

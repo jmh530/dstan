@@ -57,6 +57,24 @@ Seeing `C++17 check passed` confirms that the compiler found the standard librar
 
 Continue in the same terminal with [Read the model](getting-started.md#read-the-model).
 
+## Experimental GDC 16 setup
+
+GDC 16.2 can build DStan on Linux x86-64 when its C preprocessor prepares the TinyStan declarations first. Ubuntu 24.04's GDC 14.2 has a D frontend older than DStan's required 2.112. The experimental CI job uses the `gdc-16` package from Debian sid.
+
+From a checkout of the DStan revision your application uses, run the following in one terminal. Set `dc` to your GDC 16 executable.
+
+```sh
+dc="$(command -v gdc-16)"
+"$dc" --version
+export DSTAN_GDC_IMPORT_DIR="$(mktemp -d)"
+mkdir -p "$DSTAN_GDC_IMPORT_DIR/dstan/internal"
+"$dc" -std=c11 -E -x c source/dstan/internal/tinystan.h \
+    -o "$DSTAN_GDC_IMPORT_DIR/dstan/internal/tinystan.i"
+dub test --compiler="$dc"
+```
+
+Keep the directory and exported variable available when building a project that depends on DStan. DUB searches this directory first for GDC builds. Regenerate the file and rebuild with `--force` after changing compilers, target architecture, or either bundled TinyStan header. To run the tutorial, use the same `--compiler="$dc"` option in the example command.
+
 ## If the model fails to load
 
 After running the tutorial, check that the D executable and model library both target your architecture. On Ubuntu, expect ELF binaries. Use `ldd` to inspect the model’s shared library dependencies.
