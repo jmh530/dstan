@@ -6,10 +6,15 @@ copyright "Copyright (c) 2026, DStan contributors"
 license "BSD-3-Clause"
 targetType "library"
 toolchainRequirements frontend=">=2.112.0"
+// Suppress DUB's implicit "source" entry so GDC sees the preprocessed header first.
+importPaths
+importPaths "$DSTAN_GDC_IMPORT_DIR" platform="gdc"
 configuration "library" {
+    importPaths "source"
     targetType "library"
 }
 configuration "unittest" {
+    importPaths "source"
     targetType "executable"
     mainSourceFile "tests/unit.d"
 }
