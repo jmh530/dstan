@@ -8,7 +8,7 @@ DStan lets a D program compile a Stan model, run inference, and read the results
 | --- | --- |
 | Native Windows x64 | [Set up D, GNU Make and MinGW-w64](docs/windows.md) |
 | Ubuntu x86-64, including WSL | [Set up D, GNU Make and G++](docs/ubuntu.md) |
-| macOS | [Set up the macOS toolchain](docs/macos.md). Core tests and the tutorial passed on Apple silicon. Intel Macs remain untested. |
+| macOS | [Set up the macOS toolchain](docs/macos.md). On Apple silicon, LDC 1.43.0 passed the core tests, ABI fixtures, real-model suite and SIGINT checks. Intel Macs remain untested. |
 
 ## Using DStan
 

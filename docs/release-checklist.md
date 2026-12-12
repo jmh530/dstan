@@ -42,7 +42,9 @@ The [manual Apple silicon workflow](../.github/workflows/macos.yml) checks the c
 
 The SIGINT probe passed on Apple silicon and Ubuntu under WSL with LDC 1.43.0 and TinyStan 0.3.3. With both one and two workers, sampling reported interrupt category 2, the prior signal handler ran again, and a second fit on the same model succeeded. [Apple silicon SIGINT run](https://github.com/jmh530/dstan/actions/runs/47582244538)
 
-The [manual Apple silicon workflow](../.github/workflows/macos.yml) now runs the C ABI fixtures and the full real-model integration executable. The workflow YAML and all seven shell blocks passed local syntax checks. On Ubuntu x86-64 under WSL with LDC 1.43.0, the Linux ABI fixtures, TinyStan 0.3.3 integration suite and SIGINT recovery with one and two workers passed. The expanded workflow still needs an Apple silicon run on the reviewed revision.
+The [manual Apple silicon workflow](../.github/workflows/macos.yml) now runs the C ABI fixtures and the full real-model integration executable. The workflow YAML and all seven shell blocks passed local syntax checks. On Ubuntu x86-64 under WSL with LDC 1.43.0, the Linux ABI fixtures, TinyStan 0.3.3 integration suite and SIGINT recovery with one and two workers passed.
+
+The [Apple silicon integration run](https://github.com/jmh530/dstan/actions/runs/49027407737) passed at `2f80cb4` on macOS 15.8.3 with LDC 1.43.0, Apple Clang 17.0.0, GNU Make 4.4.1 and TinyStan 0.3.3. All four core test modules, the C ABI fixtures, the tutorial and the full real-model suite passed. With one and two workers, the SIGINT probe reported category 2, restored the prior signal handler and sampled again with the same model.
 
 The getting-started tutorial, platform guides and user manual merged in [PR #39](https://github.com/jmh530/dstan/pull/39). The tree at merge commit `ba425db` matched the reviewed branch tip `407c54e`.
 

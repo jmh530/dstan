@@ -83,4 +83,10 @@ With the default 25 ELBO draws and a request of 50 output draws, an error on dra
 
 ## What has been tested
 
-Native Windows x64 and Ubuntu/WSL x86-64 passed the core and standalone consumer tests with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC also passed the C ABI fixtures and real-model suites on both platforms. The fixtures test the native argument and buffer contracts. Real models exercise compilation, loading, inference, interrupts and result access after closing a model. Ubuntu additionally compares output with TinyStan Python using the same compiled model. On Apple silicon, LDC 1.43.0 passed the core tests and ran the normal-model tutorial with TinyStan 0.3.3. The full macOS integration suite and Intel Macs remain untested. On Ubuntu, GDC 16.2 passed the core and ABI tests and the normal-model tutorial with a C11-preprocessed TinyStan header. See the [experimental GDC setup](ubuntu.md#experimental-gdc-16-setup). [First Apple silicon run](https://github.com/jmh530/dstan/actions/runs/47445901312) · [Release evidence](release-checklist.md) · [CI commands](../.github/workflows/test.yml)
+Native Windows x64 and Ubuntu/WSL x86-64 passed the core and standalone consumer tests with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC also passed the C ABI fixtures and real-model suites on both platforms. The fixtures test the native argument and buffer contracts. Real models exercise compilation, loading, inference, interrupts and result access after closing a model. Ubuntu additionally compares output with TinyStan Python using the same compiled model.
+
+On Apple silicon, the [macOS integration run](https://github.com/jmh530/dstan/actions/runs/49027407737) passed the core tests, C ABI fixtures, normal-model tutorial and full real-model suite with LDC 1.43.0 and TinyStan 0.3.3. The SIGINT probe verified signal handler restoration and reuse of the same model with one and two workers. Intel Macs remain untested.
+
+On Ubuntu, GDC 16.2 passed the core and ABI tests and the normal-model tutorial with a C11-preprocessed TinyStan header. See the [experimental GDC setup](ubuntu.md#experimental-gdc-16-setup).
+
+[Release evidence](release-checklist.md) · [CI commands](../.github/workflows/test.yml)

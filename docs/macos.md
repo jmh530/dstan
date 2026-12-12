@@ -4,7 +4,9 @@ Start with the [shared prerequisites](getting-started.md#set-up-your-tools), the
 
 ## Install the C++ tools
 
-Pushes and pull requests run CI on Windows and Ubuntu. To check Apple silicon on demand, select **macOS normal model** in GitHub Actions and choose **Run workflow**. It runs the D unit tests with LDC 1.43.0 on `macos-15`, then builds and samples the tutorial model with TinyStan 0.3.3. It also checks that after SIGINT interrupts sampling, the application regains its signal handler and can sample again with the same model. The test runs with one and two workers. The first tutorial run passed on macOS 15.8.2 with Apple Clang 17.0.0 and GNU Make 4.4.1. Intel Macs remain untested. [First Apple silicon run](https://github.com/jmh530/dstan/actions/runs/47445901312) · [macOS workflow](../.github/workflows/macos.yml)
+Pushes and pull requests run CI on Windows and Ubuntu. To test Apple silicon, open [macOS integration](https://github.com/jmh530/dstan/actions/workflows/macos.yml) in GitHub Actions, choose **Run workflow** and select the branch you want to test. For a pull request, check that the run used the commit under review.
+
+The [workflow](../.github/workflows/macos.yml) runs the core tests, C ABI fixtures, tutorial and full real-model integration suite. It also checks SIGINT recovery with one and two workers. The [Apple silicon run](https://github.com/jmh530/dstan/actions/runs/49027407737) passed on macOS 15.8.3 with LDC 1.43.0, TinyStan 0.3.3, Apple Clang 17.0.0 and GNU Make 4.4.1. Intel Macs remain untested.
 
 If the Apple Command Line Tools are missing, run `xcode-select --install`, finish the installer, then check the selected developer directory, SDK and Apple Clang. [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
 
