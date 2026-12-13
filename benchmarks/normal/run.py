@@ -1,4 +1,4 @@
-"""Compare sequential normal-model fits through DStan and TinyStan Python."""
+"""Compare fresh and reused normal-model draw buffers with TinyStan Python."""
 import argparse
 import json
 import math
@@ -7,47 +7,49 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
-from time import perf_counter_ns
-
-import tinystan
 
 
-def dstan_fits(library, repetitions):
-    runner = Path(__file__).resolve().parent / ".dub/dstan-benchmark-normal"
-    return json.loads(subprocess.check_output([runner, library, str(repetitions)], text=True))
+ORDERS = {
+    "dstan-first": ("dstan", "dstan_into", "tinystan_python"),
+    "python-first": ("tinystan_python", "dstan_into", "dstan"),
+    "reuse-first": ("dstan_into", "dstan", "tinystan_python"),
+    "reuse-python": ("dstan_into", "tinystan_python", "dstan"),
+    "dstan-python": ("dstan", "tinystan_python", "dstan_into"),
+    "python-dstan": ("tinystan_python", "dstan", "dstan_into"),
+}
 
 
-def python_fits(library, repetitions):
-    start = perf_counter_ns()
-    model = tinystan.Model(str(library))
-    setup_ns = perf_counter_ns() - start
-    fits = []
-    for _ in range(repetitions):
-        start = perf_counter_ns()
-        fit = model.sample('{"mu":2.5}', num_chains=1, seed=321, num_warmup=1000,
-                           num_samples=4000, num_threads=1)
-        sample_ns = perf_counter_ns() - start
-        if fit.data.shape != (1, 4000, 8):
-            raise ValueError(f"Unexpected Python draw shape: {fit.data.shape}")
-
-        start = perf_counter_ns()
-        mean = float(fit["theta"].mean())
-        read_ns = perf_counter_ns() - start
-        fits.append({"sample_ns": sample_ns, "theta_mean_ns": read_ns, "theta_mean": mean})
-        del fit
-    return {"setup_ns": setup_ns, "fits": fits}
+def validate(results, repetitions):
+    reference = None
+    for method, result in results.items():
+        if len(result["fits"]) != repetitions:
+            raise ValueError(f"Unexpected repetition count for {method}")
+        for i, fit in enumerate(result["fits"], 1):
+            mean = fit["theta_mean"]
+            if reference is None:
+                reference = fit
+            if not (abs(mean - 2.5) < 0.1 and
+                    math.isclose(mean, reference["theta_mean"], rel_tol=0, abs_tol=1e-10)):
+                raise ValueError(f"{method} fit {i}: unexpected posterior mean {mean}")
+            if fit["sha256"] != reference["sha256"]:
+                raise ValueError(f"{method} fit {i}: draw buffers differ")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("library", type=Path, help="normal_model.so built from tests/models/normal.stan")
+    parser.add_argument("library", type=Path, help="normal_model.so or wide_model.so")
     parser.add_argument("--compiler", required=True, type=Path, help="path to ldc2")
     parser.add_argument("--repetitions", type=int, default=5)
-    parser.add_argument("--order", choices=("dstan-first", "python-first"), default="dstan-first",
-                        help="which interface runs its fits first (default: dstan-first)")
+    parser.add_argument("--draws", type=int, default=4000, help="saved draws, at least 4000")
+    parser.add_argument("--columns", type=int, default=8, help="total columns, use wide_model.so above 8")
+    parser.add_argument("--order", choices=ORDERS, default="dstan-first")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
+    if args.draws < 4000 or args.columns < 8:
+        parser.error("expected at least 4000 draws and 8 columns")
+    if args.draws * args.columns > 2**31 - 1:
+        parser.error("draw buffer exceeds TinyStan's signed per-chain limit")
     library = args.library.resolve(strict=True)
     compiler = args.compiler.resolve(strict=True)
     tiny_version = version("tinystan")
@@ -58,23 +60,23 @@ def main():
     banner = subprocess.check_output([compiler, "--version"], text=True).splitlines()[0]
     subprocess.run(["dub", "build", "--build=release", f"--compiler={compiler}"],
                    cwd=root, stdout=sys.stderr, check=True)
-    if args.order == "dstan-first":
-        d = dstan_fits(library, args.repetitions)
-        py = python_fits(library, args.repetitions)
-    else:
-        py = python_fits(library, args.repetitions)
-        d = dstan_fits(library, args.repetitions)
-    if len(d["fits"]) != args.repetitions:
-        raise ValueError("Unexpected DStan repetition count")
-    for i, (left, right) in enumerate(zip(d["fits"], py["fits"]), 1):
-        a, b = left["theta_mean"], right["theta_mean"]
-        if not (abs(a - 2.5) < 0.1 and math.isclose(a, b, rel_tol=0, abs_tol=1e-10)):
-            raise ValueError(f"Fit {i}: unexpected posterior means (DStan {a}, Python {b})")
-
+    data = {"mu": 2.5}
+    if args.columns > 8:
+        data["extra"] = args.columns - 8
+    common = [library, str(args.repetitions), str(args.draws), str(args.columns), json.dumps(data)]
+    results = {}
+    for method in ORDERS[args.order]:
+        if method == "tinystan_python":
+            command = [sys.executable, root / "python_fits.py", *common]
+        else:
+            command = [root / ".dub/dstan-benchmark-normal", *common, method]
+        results[method] = json.loads(subprocess.check_output(command, text=True))
+    validate(results, args.repetitions)
     print(json.dumps({"platform": platform.platform(), "compiler": banner,
                       "python": platform.python_version(), "tinystan": tiny_version,
-                      "library": str(library), "order": args.order,
-                      "dstan": d, "tinystan_python": py}, indent=2))
+                      "library": str(library), "order": args.order, "methods": ORDERS[args.order],
+                      "draws": args.draws, "columns": args.columns,
+                      "output_bytes": args.draws * args.columns * 8, **results}, indent=2))
 
 
 if __name__ == "__main__":

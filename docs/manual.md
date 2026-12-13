@@ -84,7 +84,9 @@ Set `settings.maxTreeDepth` to cap tree growth for each NUTS transition. It acce
 
 ### Reuse draw storage
 
-To reuse storage, allocate `new double[model.requiredCount(settings)]` and pass the slice to `model.sampleInto(buffer, settings)`. The returned count is measured in doubles. To reuse a compiled model, pass the path to its `_model.so` directly to `Model`. Model construction and sampling have separate seeds. The defaults use seed one for each.
+For repeated fits with large outputs, allocate `new double[model.requiredCount(settings)]` once and pass the slice to `model.sampleInto(buffer, settings)`. The returned count is measured in doubles. Process the written prefix before the next call, which overwrites the same storage. A failed call can leave partial output. Use `model.sample(settings)` when you need to keep each fit's draws independently. The [normal-model benchmark](../benchmarks/normal/README.md) compares both approaches.
+
+To reuse a compiled model, pass the path to its `_model.so` directly to `Model`. Model construction and sampling have separate seeds. The defaults use seed one for each.
 
 ## Native D input
 

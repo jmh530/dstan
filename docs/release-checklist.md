@@ -74,4 +74,8 @@ DStan checks the byte counts of Pathfinder history matrices and the full BFGS in
 
 With LDC 1.43.0, core tests with `TINYSTAN` unset and the ABI suites passed on native Windows x64 and Ubuntu x86-64 under WSL. The real-model integration suite passed on Ubuntu with TinyStan 0.3.3. In separate Ubuntu builds, removing either size check caused the corresponding ABI assertion to fail. The probe passed with both checks restored.
 
+The [buffer reuse benchmark](../benchmarks/normal/README.md) compared DStan `sample`, DStan `sampleInto` and TinyStan Python 0.3.3 on Ubuntu x86-64 under WSL with LDC 1.43.0 and an Intel Core Ultra 7 258V. Two series each covered five output shapes, six execution orders and five fits per method. All 900 measured fits passed the shape and mean checks. For each shape, the complete draw buffers had matching SHA-256 digests.
+
+For 4,000 draws and 1,024 columns, median sampling times after the first fit were 34.97 ms with fresh DStan buffers, 17.31 ms with reuse and 18.45 ms with Python. Including setup and buffer preparation, the first fit took 36.02 ms, 37.17 ms and 22.42 ms respectively. The second series measured median peak resident memory of 100.3, 37.6 and 66.6 MiB using Linux `VmHWM` to avoid including the launcher's memory high-water mark. Only the first series supplied timings because machine load varied during the second. These measurements describe one machine and workload.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
