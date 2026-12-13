@@ -1,17 +1,24 @@
-# Releasing DStan v0.1.0
+# DStan release checklist
 
-We tested the core library, ran real Stan models and built and ran a standalone DUB application on native Windows x64 and Ubuntu x86-64 under WSL. The release targets TinyStan 0.3.3 with Stan 2.39.0. The source archive has been tested as a local package. [Proposed release notes](releases/v0.1.0.md)
+## Published versions
 
-## Before publishing
+The [DUB registry](https://code.dlang.org/packages/dstan) lists 0.1.0, 0.1.1 and 0.1.2. All three target TinyStan 0.3.3 with Stan 2.39.0.
 
-- [x] Check the `dstan` name on the DUB registry. On December 4, 2026 the registry returned HTTP 404 with “Package/Version not found.” [DUB package lookup](https://code.dlang.org/api/packages/dstan/info)
-- [x] Review the candidate version, license, platform coverage and known limitations against the release notes.
+| Tag | Commit | Changes |
+| --- | --- | --- |
+| [v0.1.0](https://github.com/jmh530/dstan/releases/tag/v0.1.0) | `7c7d797` | Initial release. See the [release notes](releases/v0.1.0.md). |
+| [v0.1.1](https://github.com/jmh530/dstan/tree/v0.1.1) | `89c270c` | Added SIGINT recovery checks to the Apple silicon workflow and updated the README tutorial link. |
+| [v0.1.2](https://github.com/jmh530/dstan/tree/v0.1.2) | `a99df28` | Fixed a GDC 16.2 runtime crash by using a dedicated inference lock. Added tests for the NUTS draw buffer and Laplace Hessian byte limits. Clarified maintainer and code generation credits. |
 
-Before tagging, verify that the merged tree matches the reviewed candidate and that CI passed on the exact commit to be tagged. Report the commit and CI result in the release handoff.
+On December 13, 2026, separate clean DUB projects fetched 0.1.0 and 0.1.2 from the registry on Ubuntu x86-64 under WSL with LDC 1.43.0. Both built and ran the [standalone example](getting-started.md#use-dstan-in-your-own-project) with TinyStan 0.3.3. Each returned 4,000 draws and a posterior mean of 2.47669 for `theta`.
+
+## Future releases
 
 Each publication step needs separate maintainer approval.
 
-- [ ] Tag the approved revision as v0.1.0.
+- [ ] Review the candidate version, license, platform coverage and known limitations against the release notes.
+- [ ] Before tagging, verify that the merged tree matches the reviewed candidate and that CI passed on the exact commit to be tagged. Report the commit and CI result in the release handoff.
+- [ ] Tag the approved revision with the new version.
 - [ ] Publish the GitHub release with the approved notes.
 - [ ] Publish the DUB package and check the versioned dependency from a clean application.
 

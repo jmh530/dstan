@@ -1,8 +1,8 @@
 # Roadmap
 
-The [v0.1.0 checklist](release-checklist.md) tracks release gates, validation and the order of reviewable milestones.
+The [release checklist](release-checklist.md) records published versions, validation results and checks for future releases.
 
-Compilation, dynamic loading, native D input encoding, NUTS, optimization, Laplace and restricted single-path Pathfinder are implemented. Core result access supports named columns and borrowed views. Build revisions can coexist in separate directories. Hosted platform qualification is complete. The release checklist tracks packaging and the remaining maintainer decisions.
+Compilation, dynamic loading, native D input encoding, NUTS, optimization, Laplace and restricted single-path Pathfinder are implemented. Core result access supports named columns and borrowed views. Build revisions can coexist in separate directories. Hosted platform qualification is complete.
 
 1. Intel Macs remain untested. Track the experimental GDC 16 consumer job before expanding compiler support. Compare headers and repeat ABI, layout, lifetime and statistical tests before adding a TinyStan release.
 2. Extend result-size checks for remaining algorithm boundaries. Evaluate user callbacks separately, including D runtime thread registration and exception containment.
