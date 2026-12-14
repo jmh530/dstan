@@ -89,4 +89,19 @@ The ABI probe checks the last representable dense NUTS metric chain count and th
 
 With LDC 1.43.0 and `TINYSTAN` unset, core and ABI tests passed on native Windows x64 and Ubuntu x86-64 under WSL. In isolated Ubuntu builds, reducing the metric limit by one chain and applying Pathfinder's matrix limit to L-BFGS each failed the corresponding test. The probe passed again with the original library.
 
+The [compilation benchmark](../benchmarks/compile/README.md) ran in three separate processes on Ubuntu x86-64 under WSL with an Intel Core Ultra 7 258V, LDC 1.43.0 in release mode, TinyStan 0.3.3, stanc3 2.39.0, G++ 13.3.0 and GNU Make 4.3. Shared TinyStan dependencies were already built. Each run used a fresh Linux directory, one Make job, `O=3` and no precompiled headers.
+
+| Operation | Observations | Median | Range |
+| --- | ---: | ---: | ---: |
+| Fresh plain model | 3 | 17.38 s | 12.48–18.65 s |
+| Unchanged plain model | 21 | 264.19 ms | 162.76–489.56 ms |
+| First model constructor | 3 | 1.32 ms | 1.09–2.76 ms |
+| Subsequent constructors | 21 | 13.9 µs | 7.9–285.5 µs |
+| Fresh include wrapper | 3 | 16.57 s | 9.65–23.51 s |
+| Unchanged include wrapper | 3 | 11.88 s | 10.04–21.12 s |
+
+All unchanged plain builds preserved the library timestamp. Every repeated include build advanced it. All constructor checks passed. Build times varied widely across runs, so these samples do not establish a speed advantage for either full build. Core tests passed with `TINYSTAN` unset on Ubuntu.
+
+A separate single-run check of the instructions in a clean Ubuntu checkout also passed. Its first constructor took 12.92 ms, illustrating the variability of first opens. The table covers only the original three runs.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.

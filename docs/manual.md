@@ -261,6 +261,8 @@ If Make cannot start, check `make --version` or set `CompileOptions.make` to the
 
 DStan asks Make to retranslate a model whose source contains `#`, so edits to nested Stan includes take effect on the next compilation. This also rebuilds a model containing `#` in a comment or string. Other models use Make's timestamp checks. A change to compiler flags alone can leave an existing target up to date.
 
+When only the data changes, keep the path returned by `compileModel` and pass it directly to each new `Model`. This skips Make and avoids repeated compilation for sources with includes. The [compilation benchmark](../benchmarks/compile/README.md) measures both paths.
+
 Give each revision a fresh source basename or stage its model sources in a fresh directory. With the two sources saved as `v1/fit.stan` and `v2/fit.stan`, the following loads both revisions in one process and enables stanc optimization for the second build.
 
 ```d
