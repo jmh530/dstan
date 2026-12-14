@@ -85,4 +85,8 @@ The [buffer reuse benchmark](../benchmarks/normal/README.md) compared DStan `sam
 
 For 4,000 draws and 1,024 columns, median sampling times after the first fit were 34.97 ms with fresh DStan buffers, 17.31 ms with reuse and 18.45 ms with Python. Including setup and buffer preparation, the first fit took 36.02 ms, 37.17 ms and 22.42 ms respectively. The second series measured median peak resident memory of 100.3, 37.6 and 66.6 MiB using Linux `VmHWM` to avoid including the launcher's memory high-water mark. Only the first series supplied timings because machine load varied during the second. These measurements describe one machine and workload.
 
+The ABI probe checks the last representable dense NUTS metric chain count and the next count on 64-bit targets. It also checks that L-BFGS accepts a history capacity that exceeds Pathfinder's contiguous matrix limit. The fixtures report large dimensions while using small buffers.
+
+With LDC 1.43.0 and `TINYSTAN` unset, core and ABI tests passed on native Windows x64 and Ubuntu x86-64 under WSL. In isolated Ubuntu builds, reducing the metric limit by one chain and applying Pathfinder's matrix limit to L-BFGS each failed the corresponding test. The probe passed again with the original library.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
