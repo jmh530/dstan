@@ -338,6 +338,13 @@ private void checkWorkspaceLimits(string path)
     ++options.maxHistorySize;
     enforce(collectExceptionMsg(aboveLimit.pathfinder(options)) ==
         "Pathfinder history matrices exceed supported dimensions");
+
+    // L-BFGS keeps individual vector pairs. The same history capacity
+    // does not require a contiguous Pathfinder history matrix.
+    OptimizeOptions limited;
+    limited.maxHistorySize = options.maxHistorySize;
+    limited.maxIterations = 1;
+    enforce(aboveLimit.optimize(limited).values[4] == limited.maxHistorySize);
 }
 
 private void checkLaplaceOptions(string path)
@@ -514,16 +521,31 @@ private void checkSampling(string[] paths)
         enforce(model.sample(options)[0, 0, 9] == [unit, diagonal, dense][i], "Wrong C ABI metric");
     }
     import std.exception : assertThrown;
-    auto tooLarge = options;
-    tooLarge.chains = int.max;
-    tooLarge.initialInverseMetric = [1.0];
-    auto message = collectExceptionMsg(model.requiredCount(tooLarge));
+    // A deliberately short input distinguishes a representable dense metric
+    // from a byte count overflow without allocating the metric itself.
+    auto metricLimit = options;
+    metricLimit.metric = Metric.dense;
+    metricLimit.initialInverseMetric = [1.0];
+    static if (size_t.sizeof == 8)
+    {
+        enum size_t side = 46_340;
+        enforce(model.numFreeParams == side);
+        enum int lastChains = size_t.max / double.sizeof / (side * side);
+        static assert(lastChains > 0 && lastChains < int.max);
+        metricLimit.chains = lastChains;
+        enforce(collectExceptionMsg(model.requiredCount(metricLimit)) ==
+            "Supply exactly one initial inverse metric per chain");
+        ++metricLimit.chains;
+    }
+    else
+        metricLimit.chains = 1; // A single dense block already exceeds 32-bit storage.
+    auto message = collectExceptionMsg(model.requiredCount(metricLimit));
     enforce(message == "Inverse metric dimensions exceed supported limits",
         "Unexpected overflow diagnostic: " ~ message);
     static if (size_t.sizeof == 8)
     {
-        tooLarge.initialInverseMetric = null;
-        enforce(collectExceptionMsg(model.sampleWithAdaptation(tooLarge)) == message,
+        metricLimit.initialInverseMetric = null;
+        enforce(collectExceptionMsg(model.sampleWithAdaptation(metricLimit)) == message,
             "Expected metric output overflow before allocation");
     }
     auto missingState = options;
