@@ -257,9 +257,26 @@ During sampling, catch `StanException` and check `category == 2` to recognize a 
 
 If Make cannot start, check `make --version` or set `CompileOptions.make` to the executable path. If Make starts and the build fails, DStan reports its arguments, exit status and combined compiler output. An incomplete source archive can produce `No rule to make target 'src/tinystan.d'` because the Stan Math rules generate that file. Check for `stan/lib/stan_math/make/dependencies` in the extracted release, or verify the `STAN` and `MATH` paths if you override them.
 
+### Incremental model compilation
+
+Set `CompileOptions.incremental` when you want to check Stan sources for changes between builds, especially models with nested includes. The default is `false`. This example uses a model that takes no data.
+
+```d
+CompileOptions options;
+options.incremental = true;
+auto library = compileModel("fit.stan", options);
+auto model = Model(library, "{}");
+```
+
+Each call still runs Make and stanc. When the generated C++ and build settings match an existing revision, DStan returns its library path without compiling or linking again. A change to a nested include can produce a new revision even if the file timestamp is unchanged. A translation error fails the call. If only your data changed, reuse `library` directly.
+
+Use GNU Make 4 or later, a writable TinyStan installation, and the standard TinyStan rules with a GCC or Clang toolchain. For models with a custom C++ header, use ordinary compilation. Keep the installation and native toolchain stable during builds. If you replace external headers, tools or dependencies in place, use a new build directory or clear the cache before rebuilding. See [how revisions are identified](architecture.md#from-stan-source-to-a-loaded-model).
+
+The `.dstan` directory beside the source retains the generated header, object and library for each revision. Treat these files as trusted native code. DStan does not evict old revisions. To reclaim space, remove the directory only after all processes using those models have exited and no builds are running. A stopped build can leave a temporary directory there.
+
 ### Rebuilding a model in a running process
 
-DStan asks Make to retranslate a model whose source contains `#`, so edits to nested Stan includes take effect on the next compilation. This also rebuilds a model containing `#` in a comment or string. Other models use Make's timestamp checks. A change to compiler flags alone can leave an existing target up to date.
+With ordinary compilation, DStan asks Make to retranslate a model whose source contains `#`, so edits to nested Stan includes take effect on the next compilation. This also rebuilds a model containing `#` in a comment or string. Other models use Make's timestamp checks. A change to compiler flags alone can leave an existing target up to date.
 
 When only the data changes, keep the path returned by `compileModel` and pass it directly to each new `Model`. This skips Make and avoids repeated compilation for sources with includes. The [compilation benchmark](../benchmarks/compile/README.md) measures both paths.
 

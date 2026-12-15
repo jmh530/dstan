@@ -54,6 +54,86 @@ private void checkBuildRevisions(string[] dirs)
     catch (Exception e) { assert(e.msg.indexOf("changed nested prior") >= 0, e.msg); }
 }
 
+private string incrementalModel(string source, string settings)
+{
+    CompileOptions options;
+    options.incremental = true;
+    options.makeArgs = ["-f", "Makefile", "-f", settings];
+    return compileModel(source, options);
+}
+
+private void checkIncremental(string[] dirs)
+{
+    import std.file : mkdir, readText, remove, rmdirRecurse, setTimes, tempDir,
+        thisExePath, timeLastModified, write;
+    import std.process : spawnProcess, wait;
+    import std.string : replace;
+    import std.uuid : randomUUID;
+
+    auto dir = buildPath(tempDir, "dstan-inc-" ~ randomUUID().toString);
+    version (Windows) dir = dir.replace("\\", "/");
+    mkdir(dir);
+    scope(exit) rmdirRecurse(dir);
+    mkdir(dir ~ "/a");
+    mkdir(dir ~ "/b");
+    auto source = dir ~ "/fit.stan";
+    auto settings = dir ~ "/flags.mk";
+    auto prior = dir ~ "/b/prior.stan";
+    auto flags = "STANCFLAGS = --include-paths=" ~ dir ~ "/a," ~ dir ~ "/b\n";
+    // Exercise a cold prerequisite without requiring a full Stan PCH in
+    // every integration run. Leave an enabled TinyStan PCH untouched.
+    flags ~= "ifndef PRECOMPILED_MODEL_HEADER\n" ~
+        "PRECOMPILED_MODEL_HEADER := " ~ dir ~ "/cold.gch\n" ~
+        "$(PRECOMPILED_MODEL_HEADER):\n\t@echo ready > $@\nendif\n";
+    write(settings, flags);
+    write(source, "parameters { real x; }\nmodel {\n#include outer.stan\n}\n");
+    write(dir ~ "/a/outer.stan", "#include prior.stan\n");
+    write(prior, "x ~ normal(-2, 1);\n");
+
+    // Two cold callers must agree on a complete, loadable revision.
+    auto args = [thisExePath(), "--build-incremental", source, settings];
+    auto left = spawnProcess(args ~ (dir ~ "/left"));
+    auto right = spawnProcess(args ~ (dir ~ "/right"));
+    auto a = wait(left);
+    auto b = wait(right);
+    enforce(!a && !b, "Concurrent incremental compilation failed");
+    auto original = readText(dir ~ "/left");
+    enforce(original == readText(dir ~ "/right"));
+    auto stamp = original.timeLastModified;
+    auto first = Model(original, "{}", 1, dirs);
+    enforce(incrementalModel(source, settings) == original && original.timeLastModified == stamp);
+
+    auto old = prior.timeLastModified;
+    write(prior, "x ~ normal(4, 1);\n");
+    setTimes(prior, old, old);
+    auto revised = incrementalModel(source, settings);
+    enforce(revised != original);
+    auto second = Model(revised, "{}", 1, dirs);
+    enforce(abs(second.optimize()["x"] - 4) < 1e-6);
+    enforce(abs(first.optimize()["x"] + 2) < 1e-6);
+
+    auto shadow = dir ~ "/a/prior.stan";
+    write(shadow, "x ~ ; // invalid shadow\n");
+    enforce(collectExceptionMsg(incrementalModel(source, settings)).indexOf("invalid shadow") >= 0);
+    remove(shadow);
+    enforce(incrementalModel(source, settings) == revised);
+    // TinyStan uses override CXXFLAGS, so a plain += here has no effect.
+    // The stem of fit_model.so must be fit for both the probe and link.
+    foreach (setting; ["override CXXFLAGS += -DDSTAN_TEST_REVISION",
+                      "%.o: private override CXXFLAGS += $(if $(filter fit,$(notdir $*)),-DDSTAN_TEST_OBJECT)",
+                      "%_model.so: private override LDFLAGS += $(if $(filter fit,$(notdir $*)),-lm)"])
+    {
+        write(settings, flags ~ setting ~ "\n");
+        auto changed = incrementalModel(source, settings);
+        enforce(changed != revised, "Changed flags reused a previous build: " ~ setting);
+        enforce(incrementalModel(source, settings) == changed, "Cache miss for " ~ setting);
+    }
+    write(settings, flags);
+    enforce(incrementalModel(source, settings) == revised);
+    first.close();
+    second.close();
+}
+
 private void checkNativeInput(string library, string[] dirs)
 {
     import std.file : write;
@@ -681,6 +761,12 @@ private void checkOptimizerJacobian(ref Model model)
 
 void main(string[] args)
 {
+    if (args.length == 5 && args[1] == "--build-incremental")
+    {
+        import std.file : write;
+        write(args[4], incrementalModel(args[2], args[3]));
+        return;
+    }
     if (args.length == 3 && args[1] == "--compile-interrupt")
     {
         CompileOptions options;
@@ -746,6 +832,7 @@ void main(string[] args)
         spaced.close();
     }
     checkBuildRevisions(dirs);
+    checkIncremental(dirs);
     assertThrown!StanException(Model(normal, `{"mu":[]}`, 1, dirs));
     assertThrown(Model(normal, "bad.json", 1, dirs));
     assertThrown(Model(normal ~ ".missing", "{}", 1, dirs));

@@ -104,4 +104,31 @@ All unchanged plain builds preserved the library timestamp. Every repeated inclu
 
 A separate single-run check of the instructions in a clean Ubuntu checkout also passed. Its first constructor took 12.92 ms, illustrating the variability of first opens. The table covers only the original three runs.
 
+## Incremental model compilation
+
+`CompileOptions.incremental` defaults to `false`. With it enabled, DStan translates the model on every call and publishes each compiled revision under a separate path in `.dstan`. The [manual](manual.md#incremental-model-compilation) covers requirements and cleanup.
+
+Core tests and the TinyStan 0.3.3 integration suite passed with LDC 1.43.0 on native Windows x64 and Ubuntu x86-64 under WSL. Both integration runs exercised concurrent first builds, reuse, an edit to a nested include with its timestamp restored, an invalid higher-priority include, and two simultaneously loaded revisions. Each run checked cache invalidation and reuse for global C++ flags, private object compiler flags and private library linker flags. Windows used GNU Make 4.4.1 and w64devkit 2.11.0 with Git's shell. Ubuntu used GNU Make 4.3 and G++ 13.3.0. Windows DMD 2.114.0 core tests and Ddoc link checks passed. The Ubuntu ABI suite and standalone consumer build passed. The new mode has not been tested on macOS.
+
+In a separate Ubuntu check, a linker flag selected by the model stem (`$(notdir $*)`) set the shared library's SONAME. Changing the setting from `first.so` to `second.so` produced a distinct cached library. `readelf -d` confirmed both names, and a third call reused the second revision.
+
+The integration suite uses a small stand-in for the precompiled header prerequisite when precompilation is disabled. A separate Ubuntu run enabled `PRECOMPILED_HEADERS=true` in an isolated TinyStan installation with no existing precompiled header. The first call built the header and model. The next returned the same library path with its modification time unchanged.
+
+In a separate Ubuntu experiment, a Make wrapper wrote a partial library and returned an error. A second run terminated the calling process during the simulated link. Neither attempt published a revision. A subsequent real build succeeded and the next call reused it.
+
+The [compilation benchmark](../benchmarks/compile/README.md) ran twice per mode on Ubuntu under WSL on an Intel Core Ultra 7 258V. The second pair reversed the run order. Each run used a fresh model directory, prebuilt TinyStan 0.3.3 dependencies, LDC 1.43.0 in release mode, stanc3 2.39.0, G++ 13.3.0, one Make job, `O=3` and precompiled headers disabled.
+
+| Operation | Observations per mode | Default median | Incremental median |
+| --- | ---: | ---: | ---: |
+| Fresh plain model | 2 | 13.15 s | 20.54 s |
+| Unchanged plain model | 14 | 246 ms | 346 ms |
+| Fresh include wrapper | 2 | 16.68 s | 17.18 s |
+| Unchanged include wrapper | 2 | 13.43 s | 368 ms |
+| Wrapper after editing the included file | 2 | 13.74 s | 18.21 s |
+| Model artifacts after the edit | 2 | 3,883,160 bytes | 6,954,393 bytes |
+
+Unchanged include wrappers took 12.00–14.86 s by default and 368–369 ms with reuse. Both modes rebuilt the edited wrapper and returned the expected new output shape. Full build timings varied too widely to draw conclusions about their relative speed. For unchanged plain models, Make already skips compilation by default, while incremental mode reruns translation and checks the cache.
+
+The default runs retained two libraries. Incremental runs retained three revisions with their generated headers and object files, including the wrapper from before the edit. The totals exclude Stan sources and shared TinyStan dependencies.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.

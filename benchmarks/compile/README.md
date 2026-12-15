@@ -4,7 +4,7 @@ Measure how long a D application waits for `compileModel` and for a usable `Mode
 
 ## Run
 
-Use the [Ubuntu toolchain](../../docs/ubuntu.md), TinyStan 0.3.3, GNU Make, LDC, DUB and Python 3. Run from the repository root on a quiet machine. Keep the TinyStan installation and output directories on the Linux filesystem with no spaces in their paths. Use the same compiler settings throughout. The benchmark uses one Make job and assumes the default stanc flags.
+Use the [Ubuntu toolchain](../../docs/ubuntu.md), TinyStan 0.3.3, GNU Make 4 or later, LDC, DUB and Python 3. Run from the repository root on a quiet machine. Keep the TinyStan installation and output directories on the Linux filesystem with no spaces in their paths. Use the same compiler settings throughout. The benchmark uses one Make job and assumes the default stanc flags.
 
 Export `TINYSTAN` and set `dc` to the absolute LDC executable path. Build the D runner once. The preparation build ensures that shared TinyStan dependencies are ready before timing starts.
 
@@ -29,11 +29,19 @@ make -j1 -C "$TINYSTAN" "$results/prepare_model.so"
     g++ --version
 } > "$results/environment.txt"
 
-for i in 1 2 3; do
-    benchmarks/compile/.dub/dstan-benchmark-compile tests/models/normal.stan \
-        "$results/run$i" > "$results/run$i.json"
+runner=benchmarks/compile/.dub/dstan-benchmark-compile
+for i in 1 2; do
+    modes="default incremental"
+    if [ "$i" = 2 ]; then modes="incremental default"; fi
+    for mode in $modes; do
+        option=""
+        if [ "$mode" = incremental ]; then option=--incremental; fi
+        "$runner" tests/models/normal.stan "$results/$mode$i" $option > "$results/$mode$i.json"
+    done
 done
-python3 benchmarks/compile/summarize.py "$results"/run*.json
+for mode in default incremental; do
+    python3 benchmarks/compile/summarize.py "$results"/"$mode"*.json
+done
 )
 ```
 
@@ -41,7 +49,7 @@ Each series gets a new results directory with the environment, model sources, li
 
 ## Interpret the results
 
-Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools observations by phase and prints milliseconds. Three runs give three observations per phase, except for the two repeated phases with seven observations per run.
+Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools observations by phase and prints milliseconds. Each mode runs twice in opposite order, giving two observations per phase and 14 for unchanged plain builds and subsequent constructors. Keep default and incremental reports separate. Older reports without an edit measurement can still be summarized together.
 
 | Phase | Timed operation |
 | --- | --- |
@@ -50,8 +58,11 @@ Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools o
 | `first_open` | Construct the first `Model` in the process from the compiled library and JSON data. |
 | `reopen` | Close and construct again seven times. Only construction is timed. The loader may retain the library mapping. |
 | `include_fresh` | Compile the wrapper with an explicit include directory. |
-| `include_repeat` | Compile the unchanged wrapper again. DStan asks Make to retranslate sources containing `#` to pick up changes to included files. The library modification time must advance. |
+| `include_repeat` | Compile the unchanged wrapper again. Both modes retranslate it. The default build must advance the library timestamp and the incremental build must preserve it. |
+| `include_edit` | Add a generated quantity to the included file and compile the wrapper again. Only incremental builds must return a different library path. |
 
-The runner checks the parameter count, column count and `theta` name after each constructor, including a final untimed open of the rebuilt wrapper. It finishes building each library before opening it. This avoids loading different revisions at one path in the same process.
+The runner checks the parameter count, column count and `theta` name after each constructor. It checks the new column in the edited wrapper and reopens the original incremental revision without that column. These wrapper checks are untimed. It finishes building each library before opening it to avoid loading different revisions at one path in the same process.
+
+`artifact_bytes` sums the file sizes left in the run directory after all operations, excluding the two Stan sources. It includes three retained model revisions in incremental mode and two libraries in default mode. It excludes shared TinyStan files and filesystem allocation overhead.
 
 Fresh builds include translation, C++ compilation and linking. TinyStan's shared dependencies are already built, and the OS file cache is left alone. Installation, D compilation, source staging, validation and model destruction are outside the timers. First opens follow builds, so library data may already be in the file cache. These measurements describe the public API on this workload. They do not isolate individual compiler stages or estimate first-time toolchain setup.

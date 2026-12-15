@@ -35,7 +35,7 @@ command -v "$make_exe"
 "$make_exe" -s -C "$TINYSTAN" print-CXX
 ```
 
-Look for `GNU Make` version 3.82 or newer. The tested Ubuntu installation reported 4.3. DStan uses the `--eval` option for sources with Stan includes.
+Use GNU Make 4 or newer for incremental builds and the full integration suite. The tested Ubuntu installation reported 4.3. Ordinary builds with Stan includes require GNU Make 3.82 or newer for the `--eval` option.
 
 Expect `CXX = g++`. If `print-CXX` shows another compiler selected through `CXX` or TinyStan's `make/local`, set `cxx` to that compiler for the probe below.
 

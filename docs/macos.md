@@ -35,7 +35,7 @@ command -v "$make_exe"
 "$make_exe" -s -C "$TINYSTAN" print-CXX
 ```
 
-Look for `GNU Make` version 3.82 or newer. DStan uses its `--eval` option for sources with Stan includes. The normal model alone can pass with an older Make. If your Mac reports 3.81, run `brew install make`, set `export MAKE=gmake`, and repeat the checks above. [Homebrew GNU Make](https://formulae.brew.sh/formula/make)
+Use GNU Make 4 or newer for incremental builds and the full integration suite. Ordinary builds with Stan includes require the `--eval` option introduced in GNU Make 3.82. The normal model alone can pass with an older Make. If your Mac reports 3.81, run `brew install make`, set `export MAKE=gmake`, and repeat the checks above. [Homebrew GNU Make](https://formulae.brew.sh/formula/make)
 
 Expect `CXX = clang++`. If `print-CXX` shows another compiler selected through `CXX` or TinyStan's `make/local`, set `cxx` to that compiler for the probe below.
 
