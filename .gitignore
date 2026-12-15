@@ -11,6 +11,7 @@
 /dstan
 /dstan.exe
 **/.dub/
+**/.dstan/
 **/dub.selections.json
 /examples/normal/dstan-normal*
 /examples/mir-draws/dstan-mir-draws*
