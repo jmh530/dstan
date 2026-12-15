@@ -10,6 +10,8 @@ def main():
     parser.add_argument("reports", type=Path, nargs="+")
     args = parser.parse_args()
     phases = ("fresh", "unchanged", "first_open", "reopen", "include_fresh", "include_repeat")
+    mode = None
+    sizes = []
     samples = {phase: [] for phase in phases}
     directories = set()
     for path in args.reports:
@@ -23,7 +25,21 @@ def main():
         if directory in directories:
             parser.error(f"{path}: duplicate benchmark directory")
         directories.add(directory)
-        for phase in phases:
+        # Reports from the original benchmark have no mode, edit or size fields.
+        current = "legacy"
+        if {"incremental", "artifact_bytes", "include_edit_ns"}.intersection(run):
+            if type(run.get("incremental")) is not bool:
+                parser.error(f"{path}: expected a boolean incremental flag")
+            current = "incremental" if run["incremental"] else "default"
+            size = run.get("artifact_bytes")
+            if type(size) is not int or size <= 0:
+                parser.error(f"{path}: invalid artifact size")
+            sizes.append(size)
+            samples.setdefault("include_edit", [])
+        if mode is not None and current != mode:
+            parser.error(f"{path}: expected reports from a single build mode and format")
+        mode = current
+        for phase in samples:
             value = run.get(phase + "_ns")
             repeated = phase in ("unchanged", "reopen")
             times = value if repeated else [value]
@@ -32,6 +48,8 @@ def main():
                 parser.error(f"{path}: invalid timings for {phase}")
             samples[phase].extend(times)
 
+    if sizes:
+        print(mode, "median_artifact_bytes", median(sizes))
     print("phase count median_ms min_ms max_ms")
     for phase, times in samples.items():
         stats = (median(times), min(times), max(times))

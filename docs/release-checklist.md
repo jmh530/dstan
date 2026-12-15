@@ -116,4 +116,19 @@ The integration suite uses a small stand-in for the precompiled header prerequis
 
 In a separate Ubuntu experiment, a Make wrapper wrote a partial library and returned an error. A second run terminated the calling process during the simulated link. Neither attempt published a revision. A subsequent real build succeeded and the next call reused it.
 
+The [compilation benchmark](../benchmarks/compile/README.md) ran twice per mode on Ubuntu under WSL on an Intel Core Ultra 7 258V. The second pair reversed the run order. Each run used a fresh model directory, prebuilt TinyStan 0.3.3 dependencies, LDC 1.43.0 in release mode, stanc3 2.39.0, G++ 13.3.0, one Make job, `O=3` and precompiled headers disabled.
+
+| Operation | Observations per mode | Default median | Incremental median |
+| --- | ---: | ---: | ---: |
+| Fresh plain model | 2 | 13.15 s | 20.54 s |
+| Unchanged plain model | 14 | 246 ms | 346 ms |
+| Fresh include wrapper | 2 | 16.68 s | 17.18 s |
+| Unchanged include wrapper | 2 | 13.43 s | 368 ms |
+| Wrapper after editing the included file | 2 | 13.74 s | 18.21 s |
+| Model artifacts after the edit | 2 | 3,883,160 bytes | 6,954,393 bytes |
+
+Unchanged include wrappers took 12.00–14.86 s by default and 368–369 ms with reuse. Both modes rebuilt the edited wrapper and returned the expected new output shape. Full build timings varied too widely to draw conclusions about their relative speed. For unchanged plain models, Make already skips compilation by default, while incremental mode reruns translation and checks the cache.
+
+The default runs retained two libraries. Incremental runs retained three revisions with their generated headers and object files, including the wrapper from before the edit. The totals exclude Stan sources and shared TinyStan dependencies.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
