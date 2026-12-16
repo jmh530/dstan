@@ -10,8 +10,10 @@ def main():
     parser.add_argument("reports", type=Path, nargs="+")
     args = parser.parse_args()
     phases = ("fresh", "unchanged", "first_open", "reopen", "include_fresh", "include_repeat")
-    mode = None
-    sizes = []
+    revisions = ("include_edit_repeat", "include_revert", "include_revert_open")
+    revision_fields = {phase + "_ns" for phase in revisions} | {"before_edit_bytes", "after_revert_bytes"}
+    series = None
+    sizes = {}
     samples = {phase: [] for phase in phases}
     directories = set()
     for path in args.reports:
@@ -27,18 +29,27 @@ def main():
         directories.add(directory)
         # Reports from the original benchmark have no mode, edit or size fields.
         current = "legacy"
-        if {"incremental", "artifact_bytes", "include_edit_ns"}.intersection(run):
+        extended = bool(revision_fields.intersection(run))
+        if extended or {"incremental", "artifact_bytes", "include_edit_ns"}.intersection(run):
             if type(run.get("incremental")) is not bool:
                 parser.error(f"{path}: expected a boolean incremental flag")
             current = "incremental" if run["incremental"] else "default"
-            size = run.get("artifact_bytes")
-            if type(size) is not int or size <= 0:
-                parser.error(f"{path}: invalid artifact size")
-            sizes.append(size)
-            samples.setdefault("include_edit", [])
-        if mode is not None and current != mode:
+        if series is not None and series != (current, extended):
             parser.error(f"{path}: expected reports from a single build mode and format")
-        mode = current
+        if series is None:
+            series = current, extended
+            if current != "legacy":
+                samples["include_edit"] = []
+                sizes["artifact_bytes"] = []
+            if extended:
+                samples.update({phase: [] for phase in revisions})
+                sizes["before_edit_bytes"] = []
+                sizes["after_revert_bytes"] = []
+        for field, values in sizes.items():
+            size = run.get(field)
+            if type(size) is not int or size <= 0:
+                parser.error(f"{path}: invalid {field}")
+            values.append(size)
         for phase in samples:
             value = run.get(phase + "_ns")
             repeated = phase in ("unchanged", "reopen")
@@ -48,8 +59,8 @@ def main():
                 parser.error(f"{path}: invalid timings for {phase}")
             samples[phase].extend(times)
 
-    if sizes:
-        print(mode, "median_artifact_bytes", median(sizes))
+    for field, values in sizes.items():
+        print(series[0], "median_" + field, median(values))
     print("phase count median_ms min_ms max_ms")
     for phase, times in samples.items():
         stats = (median(times), min(times), max(times))
