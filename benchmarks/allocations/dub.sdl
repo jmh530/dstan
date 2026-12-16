@@ -1,0 +1,5 @@
+name "dstan-benchmark-allocations"
+targetType "executable"
+targetPath ".dub"
+sourceFiles "app.d"
+dependency "dstan" path="../.."

@@ -8,6 +8,8 @@ This Ubuntu x86-64 benchmark compares three ways to collect the same draws from 
 
 Each method runs in a separate process with one chain, one Stan thread, seed 321 and 1,000 warmup iterations. The default is 4,000 saved draws and eight columns. Each fit must have the requested shape, a posterior mean of `theta` within 0.1 of 2.5 and agreement between means within `1e-10`. The runner also checks that the SHA-256 digests of the complete binary64 draw buffers match across all fits before printing timings.
 
+The [allocation benchmark](../allocations/README.md) measures D GC bytes and native allocation requests separately for the same output shapes.
+
 ## Build the models
 
 Use Python with `tinystan==0.3.3`, DUB and LDC. From the repository root, use the [Ubuntu toolchain](../../docs/ubuntu.md) and TinyStan 0.3.3 to build the [normal model](../../tests/models/normal.stan) and the [wide model](wide.stan). Set `dc` to the LDC executable you want to measure.

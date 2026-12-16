@@ -175,4 +175,22 @@ Both runs per mode gave the same file sizes. The edited revision added 2,326,951
 
 All four core test modules passed with `TINYSTAN` unset. The summary accepted both earlier report formats in separate runs and rejected mixed modes, mixed formats, duplicate directories and invalid measurements.
 
+## Sampling allocations
+
+The [allocation benchmark](../benchmarks/allocations/README.md) ran on Ubuntu 24.04 x86-64 under WSL with LDC 1.43.0 in release mode, GCC 13.3.0 and TinyStan 0.3.3. Each shape used one chain and one thread. The eight-column model varies the number of saved draws. The wide model adds generated quantities while keeping one sampled parameter.
+
+| Draws | Columns | Output bytes | Model setup GC bytes | GC bytes per `sample` | Native calls per repeated fit | Native bytes requested per repeated fit |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,000 | 8 | 256,000 | 1,040 | 258,048 | 277,483 | 3,213,552 |
+| 40,000 | 8 | 2,560,000 | 992 | 2,564,096 | 2,307,426 | 28,381,096 |
+| 400,000 | 8 | 25,600,000 | 992 | 25,604,096 | 22,636,182 | 280,291,144 |
+| 4,000 | 128 | 4,096,000 | 12,048 | 4,100,096 | 285,487 | 14,997,232 |
+| 4,000 | 1,024 | 32,768,000 | 65,984 | 32,772,096 | 285,490 | 101,070,576 |
+
+In all 50 pairs, `sample` allocated exactly the GC bytes measured for one standalone output array. With that array already allocated, `sampleInto`, constructing a borrowed `Draws` and reading its posterior `theta` column each measured zero GC bytes on the calling thread. So did `requiredCount`. Setup includes loading the library and preparing column names. The first row ran first in each process.
+
+The separate native probe counted direct allocator calls from linked objects on the calling thread during sampling. Fits two through five agreed for each shape. The first fit in each native process added 12 requests totaling 160 extra bytes. These totals measure cumulative requests and exclude allocations internal to shared libraries. They cannot be used to estimate peak resident memory.
+
+All four core test modules passed with `TINYSTAN` unset. The D-only and combined runs produced identical D measurements and draw hashes in both call orders. All 25 native fits matched the complete D draw buffers for their shapes. With simulated probe output, the runner rejected missing and duplicate fits, negative counters, fits with no observed requests and mismatched draw hashes.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
