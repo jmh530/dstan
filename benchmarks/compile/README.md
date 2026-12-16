@@ -49,7 +49,7 @@ Each series gets a new results directory with the environment, model sources, li
 
 ## Interpret the results
 
-Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools observations by phase and prints milliseconds. Each mode runs twice in opposite order, giving two observations per phase and 14 for unchanged plain builds and subsequent constructors. Keep default and incremental reports separate. Older reports without an edit measurement can still be summarized together.
+Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools observations by phase and prints milliseconds. Each mode runs twice in opposite order, giving two observations per phase and 14 for unchanged plain builds and subsequent plain constructors. Summarize each build mode and report format separately. The script also accepts earlier reports that end before the edit or immediately after it.
 
 | Phase | Timed operation |
 | --- | --- |
@@ -60,9 +60,12 @@ Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools o
 | `include_fresh` | Compile the wrapper with an explicit include directory. |
 | `include_repeat` | Compile the unchanged wrapper again. Both modes retranslate it. The default build must advance the library timestamp and the incremental build must preserve it. |
 | `include_edit` | Add a generated quantity to the included file and compile the wrapper again. Only incremental builds must return a different library path. |
+| `include_edit_repeat` | Compile the edited wrapper again without changing its source. Only incremental builds must preserve the edited library's timestamp. |
+| `include_revert` | Restore the original bytes of the included file and compile the wrapper. Incremental mode must return the original path and timestamp. The default build must rewrite the wrapper. |
+| `include_revert_open` | Construct a model from the reverted library. This is the first wrapper opened in the parent process, which has already opened the plain model. |
 
-The runner checks the parameter count, column count and `theta` name after each constructor. It checks the new column in the edited wrapper and reopens the original incremental revision without that column. These wrapper checks are untimed. It finishes building each library before opening it to avoid loading different revisions at one path in the same process.
+The runner checks the parameter count, column count and `theta` name after each constructor. The edit must add `copy_theta` and the revert must remove it. Each intermediate wrapper check runs in a fresh child process because the loader can retain an old mapping when ordinary compilation replaces a library at the same path. After reverting, the parent opens the original revision and, in incremental mode, verifies that the edited revision is still usable. Source changes, child processes and validation are outside the timers.
 
-`artifact_bytes` sums the file sizes left in the run directory after all operations, excluding the two Stan sources. It includes three retained model revisions in incremental mode and two libraries in default mode. It excludes shared TinyStan files and filesystem allocation overhead.
+The report sums model file sizes before the edit (`before_edit_bytes`), immediately after the edit (`artifact_bytes`) and after the revert (`after_revert_bytes`). The totals include the plain model and wrapper. They exclude the two Stan sources, shared TinyStan files and filesystem allocation overhead. Compare the first two totals to measure the cost of the edit. Compare the last two to see whether reverting added another revision.
 
 Fresh builds include translation, C++ compilation and linking. TinyStan's shared dependencies are already built, and the OS file cache is left alone. Installation, D compilation, source staging, validation and model destruction are outside the timers. First opens follow builds, so library data may already be in the file cache. These measurements describe the public API on this workload. They do not isolate individual compiler stages or estimate first-time toolchain setup.

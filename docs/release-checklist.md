@@ -150,4 +150,29 @@ Unchanged include wrappers took 12.00–14.86 s by default and 368–369 ms with
 
 The default runs retained two libraries. Incremental runs retained three revisions with their generated headers and object files, including the wrapper from before the edit. The totals exclude Stan sources and shared TinyStan dependencies.
 
+## Editing and reverting Stan includes
+
+The extended [compilation benchmark](../benchmarks/compile/README.md) ran twice per mode in a separate series on Ubuntu x86-64 under WSL. The second pair reversed the order. Both pairs used an Intel Core Ultra 7 258V, LDC 1.43.0 in release mode, TinyStan 0.3.3 with prebuilt dependencies, stanc3 2.39.0, G++ 13.3.0, GNU Make 4.3, one job, `O=3` and no precompiled headers.
+
+| Include wrapper operation | Default median | Incremental median |
+| --- | ---: | ---: |
+| First build | 11.60 s | 13.03 s |
+| Rebuild unchanged | 11.57 s | 295 ms |
+| Add a generated quantity and rebuild | 10.93 s | 11.35 s |
+| Rebuild the edited model unchanged | 10.81 s | 220 ms |
+| Restore the original source and rebuild | 12.30 s | 244 ms |
+| Open the restored model | 0.345 ms | 0.310 ms |
+
+Incremental builds reused the edited library on the next call and the original library after the revert. Both paths and timestamps matched their earlier builds. The default builds rewrote the same library. Restoring the source took 10.21–14.40 s by default and 238–249 ms with reuse. The last row measures construction alone after the parent process had already used the plain model. With two observations per mode, small timing differences are inconclusive.
+
+| Retained model files | Default bytes | Incremental bytes |
+| --- | ---: | ---: |
+| Before editing | 3,879,480 | 4,627,737 |
+| After editing | 3,883,160 | 6,954,688 |
+| After reverting | 3,879,480 | 6,954,688 |
+
+Both runs per mode gave the same file sizes. The edited revision added 2,326,951 bytes to the cache. Reverting added no files and the edited revision remained usable. A fresh process checked each intermediate build so a previous library mapping could not mask a stale result. Only the edited model exposed `copy_theta`.
+
+All four core test modules passed with `TINYSTAN` unset. The summary accepted both earlier report formats in separate runs and rejected mixed modes, mixed formats, duplicate directories and invalid measurements.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
