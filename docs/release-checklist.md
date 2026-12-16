@@ -17,13 +17,29 @@ The v0.2.0 tag points to `e9fd6de`. All nine [Windows and Linux jobs](https://gi
 
 ## Future releases
 
-Each publication step needs separate maintainer approval.
+### Release preparation PR
 
-- [ ] Review the candidate version, license, platform coverage and known limitations against the release notes.
-- [ ] Before tagging, verify that the merged tree matches the reviewed candidate and that CI passed on the exact commit to be tagged. Report the commit and CI result in the release handoff.
-- [ ] Tag the approved revision with the new version.
-- [ ] Publish the GitHub release with the approved notes.
-- [ ] Publish the DUB package and check the versioned dependency from a clean application.
+Complete these steps in one PR before recommending a tag. The tagged checkout should contain the instructions a user needs for that version.
+
+- [ ] Write `docs/releases/vX.Y.Z.md` and link it from the README. Review changes since the previous tag, compatibility, licensing, platform coverage and known limitations.
+- [ ] Update the DUB dependency in [Getting started](getting-started.md#use-dstan-in-your-own-project) and check the remaining references to the previous version. Preserve historical release notes and test results.
+- [ ] Reconcile the README, platform guides, manual, architecture notes and this checklist with the candidate. State which platforms and features were tested and which remain unverified.
+- [ ] Test the tutorial from a clean application using the candidate as a local path dependency. Check documentation links and record the results available during review. Leave registry verification pending until the version is available.
+- [ ] Before merging, confirm that the pull request workflow passed for the latest revision of the release preparation PR. Recheck after every push and include the reviewed commit and passing run link in the handoff.
+
+### Before tagging
+
+- [ ] After merging the preparation PR, compare the proposed tag's tree with the reviewed tree. Resolve differences and stale instructions before recommending publication.
+- [ ] Verify CI on the exact commit to tag, including the manual [Apple silicon workflow](../.github/workflows/macos.yml) for Apple silicon coverage. Report the commit, run links and any missing results in the release handoff. A queued or cancelled job provides no test evidence.
+
+### Publication and verification
+
+Obtain separate maintainer approval for each publication step.
+
+- [ ] Tag the approved commit and verify the remote tag resolves to it.
+- [ ] Publish the GitHub release using the reviewed notes.
+- [ ] Confirm publication on DUB. Run the tagged tutorial with the documented version constraint, a fresh application and an empty DUB cache. Check `dub.selections.json` and the model output.
+- [ ] Report the results in the release handoff. Add the tag, commit and publication evidence to [Published versions](#published-versions) in the next relevant PR.
 
 ## Completed checks
 
