@@ -76,13 +76,13 @@ Chain indices start at zero. The draws belong to D, so this code can read them a
 
 ## Use DStan in your own project
 
-Create a new application directory in a writable path without spaces. Save the following as `dub.json` to use DStan 0.1.2 from the [DUB registry](https://code.dlang.org/packages/dstan).
+Create a new application directory in a writable path without spaces. Save the following as `dub.json` to use DStan 0.2.0 from the [DUB registry](https://code.dlang.org/packages/dstan).
 
 ```json
 {
     "name": "stan-example",
     "targetType": "executable",
-    "dependencies": {"dstan": "0.1.2"}
+    "dependencies": {"dstan": "0.2.0"}
 }
 ```
 
@@ -102,6 +102,6 @@ dub build --arch=x86_64 "--compiler=$dc"
 dub run --arch=x86_64 "--compiler=$dc" -- normal.stan $tbb
 ```
 
-Check the `dstan` entry in `dub.selections.json` to see which version DUB selected. To test a local checkout, place the application directory beside the `dstan` directory and replace `"dstan": "0.1.2"` with `"dstan": {"path": "../dstan"}`.
+Check that the `dstan` entry in `dub.selections.json` is `0.2.0`. To test a local checkout, place the application directory beside the `dstan` directory and replace the version string with `{"path": "../dstan"}`.
 
 To try two chains, change their starting values or reuse the draw buffer, continue with [NUTS sampling in the manual](manual.md#nuts-sampling).

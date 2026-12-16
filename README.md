@@ -13,8 +13,9 @@ DStan lets a D program compile a Stan model, run inference, and read the results
 ## Using DStan
 
 - [User manual](docs/manual.md) covers model compilation, native D input, inference options and working with draws.
-- [Incremental compilation](docs/manual.md#incremental-model-compilation) lets repeated builds reuse a library when the generated C++ and build settings match. This opt-in mode requires GNU Make 4 or later and has been tested on native Windows x64 and Ubuntu x86-64 under WSL.
+- [Incremental compilation](docs/manual.md#incremental-model-compilation) lets repeated builds reuse a library when the generated C++ and build settings match. This opt-in mode requires GNU Make 4 or later and has been tested on native Windows x64, Ubuntu x86-64 under WSL and Apple silicon.
 - [Use DStan in your own project](docs/getting-started.md#use-dstan-in-your-own-project) shows how to add a DUB dependency.
+- [DStan 0.2.0 release notes](docs/releases/v0.2.0.md) cover new features, compatibility and platform support.
 - [API reference](docs/manual.md#generate-the-api-reference) explains how to build the reference locally.
 
 ## Developing DStan

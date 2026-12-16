@@ -2,25 +2,44 @@
 
 ## Published versions
 
-The [DUB registry](https://code.dlang.org/packages/dstan) lists 0.1.0, 0.1.1 and 0.1.2. All three target TinyStan 0.3.3 with Stan 2.39.0.
+The following releases are available from the [DUB registry](https://code.dlang.org/packages/dstan). They target TinyStan 0.3.3 with Stan 2.39.0.
 
 | Tag | Commit | Changes |
 | --- | --- | --- |
 | [v0.1.0](https://github.com/jmh530/dstan/releases/tag/v0.1.0) | `7c7d797` | Initial release. See the [release notes](releases/v0.1.0.md). |
 | [v0.1.1](https://github.com/jmh530/dstan/tree/v0.1.1) | `89c270c` | Added SIGINT recovery checks to the Apple silicon workflow and updated the README tutorial link. |
 | [v0.1.2](https://github.com/jmh530/dstan/tree/v0.1.2) | `a99df28` | Fixed a GDC 16.2 runtime crash by using a dedicated inference lock. Added tests for the NUTS draw buffer and Laplace Hessian byte limits. Clarified maintainer and code generation credits. |
+| [v0.2.0](https://github.com/jmh530/dstan/releases/tag/v0.2.0) | `e9fd6de` | Added opt-in incremental compilation, Mir example summaries and diagnostics, workspace size checks and benchmarks. See the [release notes](releases/v0.2.0.md). |
 
 On December 13, 2026, separate clean DUB projects fetched 0.1.0 and 0.1.2 from the registry on Ubuntu x86-64 under WSL with LDC 1.43.0. Both built and ran the [standalone example](getting-started.md#use-dstan-in-your-own-project) with TinyStan 0.3.3. Each returned 4,000 draws and a posterior mean of 2.47669 for `theta`.
 
+The v0.2.0 tag points to `e9fd6de`. All nine [Windows and Linux jobs](https://github.com/jmh530/dstan/actions/runs/49635919041) and the [Apple silicon workflow](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on that commit. On native Windows x64 with LDC 1.43.0, a clean application fetched the exact `0.2.0` dependency from DUB, built without TinyStan and ran the tutorial with TinyStan 0.3.3. It returned shape `[1, 4000, 8]` and a posterior mean of 2.47669 for `theta`.
+
 ## Future releases
 
-Each publication step needs separate maintainer approval.
+### Release preparation PR
 
-- [ ] Review the candidate version, license, platform coverage and known limitations against the release notes.
-- [ ] Before tagging, verify that the merged tree matches the reviewed candidate and that CI passed on the exact commit to be tagged. Report the commit and CI result in the release handoff.
-- [ ] Tag the approved revision with the new version.
-- [ ] Publish the GitHub release with the approved notes.
-- [ ] Publish the DUB package and check the versioned dependency from a clean application.
+Complete these steps in one PR before recommending a tag. The tagged checkout should contain the instructions a user needs for that version.
+
+- [ ] Write `docs/releases/vX.Y.Z.md` and link it from the README. Review changes since the previous tag, compatibility, licensing, platform coverage and known limitations.
+- [ ] Update the DUB dependency in [Getting started](getting-started.md#use-dstan-in-your-own-project) and check the remaining references to the previous version. Preserve historical release notes and test results.
+- [ ] Reconcile the README, platform guides, manual, architecture notes and this checklist with the candidate. State which platforms and features were tested and which remain unverified.
+- [ ] Test the tutorial from a clean application using the candidate as a local path dependency. Check documentation links and record the results available during review. Leave registry verification pending until the version is available.
+- [ ] Before merging, confirm that the pull request workflow passed for the latest revision of the release preparation PR. Recheck after every push and include the reviewed commit and passing run link in the handoff.
+
+### Before tagging
+
+- [ ] After merging the preparation PR, compare the proposed tag's tree with the reviewed tree. Resolve differences and stale instructions before recommending publication.
+- [ ] Verify CI on the exact commit to tag, including the manual [Apple silicon workflow](../.github/workflows/macos.yml) for Apple silicon coverage. Report the commit, run links and any missing results in the release handoff. A queued or cancelled job provides no test evidence.
+
+### Publication and verification
+
+Obtain separate maintainer approval for each publication step.
+
+- [ ] Tag the approved commit and verify the remote tag resolves to it.
+- [ ] Publish the GitHub release using the reviewed notes.
+- [ ] Confirm publication on DUB. Run the tagged tutorial with the documented version constraint, a fresh application and an empty DUB cache. Check `dub.selections.json` and the model output.
+- [ ] Report the results in the release handoff. Add the tag, commit and publication evidence to [Published versions](#published-versions) in the next relevant PR.
 
 ## Completed checks
 
@@ -108,7 +127,7 @@ A separate single-run check of the instructions in a clean Ubuntu checkout also 
 
 `CompileOptions.incremental` defaults to `false`. With it enabled, DStan translates the model on every call and publishes each compiled revision under a separate path in `.dstan`. The [manual](manual.md#incremental-model-compilation) covers requirements and cleanup.
 
-Core tests and the TinyStan 0.3.3 integration suite passed with LDC 1.43.0 on native Windows x64 and Ubuntu x86-64 under WSL. Both integration runs exercised concurrent first builds, reuse, an edit to a nested include with its timestamp restored, an invalid higher-priority include, and two simultaneously loaded revisions. Each run checked cache invalidation and reuse for global C++ flags, private object compiler flags and private library linker flags. Windows used GNU Make 4.4.1 and w64devkit 2.11.0 with Git's shell. Ubuntu used GNU Make 4.3 and G++ 13.3.0. Windows DMD 2.114.0 core tests and Ddoc link checks passed. The Ubuntu ABI suite and standalone consumer build passed. The new mode has not been tested on macOS.
+Core tests and the TinyStan 0.3.3 integration suite passed with LDC 1.43.0 on native Windows x64 and Ubuntu x86-64 under WSL. Both integration runs exercised concurrent first builds, reuse, an edit to a nested include with its timestamp restored, an invalid higher-priority include, and two simultaneously loaded revisions. Each run checked cache invalidation and reuse for global C++ flags, private object compiler flags and private library linker flags. Windows used GNU Make 4.4.1 and w64devkit 2.11.0 with Git's shell. Ubuntu used GNU Make 4.3 and G++ 13.3.0. Windows DMD 2.114.0 core tests and Ddoc link checks passed. The Ubuntu ABI suite and standalone consumer build passed. The [Apple silicon suite](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) also passed the incremental compilation tests on `e9fd6de`.
 
 In a separate Ubuntu check, a linker flag selected by the model stem (`$(notdir $*)`) set the shared library's SONAME. Changing the setting from `first.so` to `second.so` produced a distinct cached library. `readelf -d` confirmed both names, and a third call reused the second revision.
 
