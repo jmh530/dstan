@@ -47,6 +47,30 @@ done
 
 Each series gets a new results directory with the environment, model sources, libraries and JSON reports. Record any custom build settings alongside them. If you use a different C++ compiler, replace `g++` in the version check. The runner rejects existing run directories, and the shell block protects existing reports from redirection.
 
+## Compare precompiled headers
+
+Use two otherwise identical, writable TinyStan installations with the same prebuilt dependencies. Start both without a `stan/src/stan/model/model_header.hpp.gch` directory. GCC can find an existing precompiled header even when Make reports `PRECOMPILED_HEADERS=false`.
+
+Run the block above separately for each installation. Point `TINYSTAN` at the chosen installation and run `export PRECOMPILED_HEADERS=true` for one series and `export PRECOMPILED_HEADERS=false` for the other. Check the recorded Make setting in each `environment.txt`, since local Makefile settings can override the environment. The preparation build creates the header in the enabled installation before timing starts. Keep the two sets of reports separate.
+
+### Verify header use with GCC
+
+After each series, run this check from the repository root with the same exported `TINYSTAN` and `PRECOMPILED_HEADERS` values. Both the benchmark and the check inherit the setting from the environment so local Makefile overrides apply to both. The check builds a fresh target outside the timed runs and keeps the trace in a temporary directory.
+
+```sh
+(
+set -eu
+probe="$(mktemp -d)"
+echo "GCC trace in $probe/headers.log"
+cp tests/models/normal.stan "$probe/check.stan"
+CXXFLAGS="${CXXFLAGS:-} -H -Winvalid-pch" make -j1 -C "$TINYSTAN" \
+    "$probe/check_model.so" 2>"$probe/headers.log"
+grep -E "^[!.x] .*stan/model/model_header[.]hpp" "$probe/headers.log"
+)
+```
+
+Look for `!` beside the selected `.gch` file in the enabled run and `.` beside the ordinary `model_header.hpp` in the disabled run. An `x` marks a rejected precompiled header. Check the warnings in `headers.log` for incompatible settings before comparing timings. See the [measurements](../../docs/release-checklist.md#precompiled-headers) for setup costs and the [manual](../../docs/manual.md#precompiled-headers) for the D API.
+
 ## Interpret the results
 
 Each JSON field ending in `_ns` records elapsed nanoseconds. The summary pools observations by phase and prints milliseconds. Each mode runs twice in opposite order, giving two observations per phase and 14 for unchanged plain builds and subsequent plain constructors. Summarize each build mode and report format separately. The script also accepts earlier reports that end before the edit or immediately after it.

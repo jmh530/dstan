@@ -193,4 +193,23 @@ The separate native probe counted direct allocator calls from linked objects on 
 
 All four core test modules passed with `TINYSTAN` unset. The D-only and combined runs produced identical D measurements and draw hashes in both call orders. All 25 native fits matched the complete D draw buffers for their shapes. With simulated probe output, the runner rejected missing and duplicate fits, negative counters, fits with no observed requests and mismatched draw hashes.
 
+## Precompiled headers
+
+The [manual](manual.md#precompiled-headers) shows how to enable TinyStan's optional precompiled header. Local checks used Ubuntu 24.04 x86-64 under WSL, an Intel Core Ultra 7 258V, TinyStan 0.3.3, stanc3 2.39.0, GNU Make 4.3, one job and G++ 13.3.0 with `O=3`. Two separate TinyStan installations had the same prebuilt dependencies. Only one contained a precompiled header.
+
+Building the header once took 30.01 s and produced a 917,625,361-byte file in the TinyStan installation. Four fresh Make builds of the normal model per setting took a median of 9.04 s with the header (6.53–12.11 s) and 16.01 s without it (12.30–28.18 s). Each build used a new output directory. GCC's `-H -Winvalid-pch` diagnostics confirmed which header it read. The eight libraries produced identical saved draws for the same seed.
+
+In a separate series, the [compilation benchmark](../benchmarks/compile/README.md#compare-precompiled-headers) ran in incremental mode twice per setting with LDC 1.43.0 in release mode. The second pair reversed the order. The header was ready before timing began. Each cell gives both observations in run order.
+
+| Include wrapper operation | With precompiled header | Without precompiled header |
+| --- | ---: | ---: |
+| First build | 12.80 s, 8.71 s | 29.75 s, 26.76 s |
+| Add a generated quantity and rebuild | 20.51 s, 8.91 s | 45.64 s, 26.88 s |
+| Rebuild the edited model unchanged | 680 ms, 347 ms | 1,160 ms, 338 ms |
+| Restore the original source and rebuild | 543 ms, 334 ms | 1,168 ms, 359 ms |
+
+All four runs reused the edited library on the unchanged call and restored the original library path and timestamp after reverting. Only the edited model exposed `copy_theta`. Even cache hits varied considerably, so these timings cannot isolate the speedup from precompilation.
+
+The manual's `makeArgs` example compiled the normal model with `PRECOMPILED_HEADERS` unset in the environment. GCC confirmed header reuse, and the second call preserved the library path and timestamp. The [GCC check](../benchmarks/compile/README.md#verify-header-use-with-gcc) showed `!` for the precompiled header in the enabled installation and `.` for the ordinary header in the disabled installation. In a separate copy, GCC also read the ordinary header when `make/local` set `PRECOMPILED_HEADERS=false` despite an exported value of `true`. All four core test modules passed with `TINYSTAN` unset.
+
 Include checklist updates in the PR they describe, using the verification results available before merge.
