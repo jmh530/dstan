@@ -5,7 +5,7 @@ The examples use the normal model from [Getting started](getting-started.md). Ea
 - [Sample with NUTS](#nuts-sampling) or [supply native D data](#native-d-input).
 - [Run Pathfinder](#pathfinder), [optimize a model](#optimization) or [draw a Laplace approximation](#laplace-approximation).
 - [Read draws by name](#reading-draws-by-name), [use Mir](#viewing-draws-with-mir) or [handle an interrupt](#interrupts).
-- [Configure model compilation](#configure-model-compilation) or [rebuild a model in a running process](#rebuilding-a-model-in-a-running-process).
+- [Configure model compilation](#configure-model-compilation), [enable precompiled headers](#precompiled-headers) or [rebuild a model in a running process](#rebuilding-a-model-in-a-running-process).
 
 ## NUTS sampling
 
@@ -273,6 +273,31 @@ Each call still runs Make and stanc. When the generated C++ and build settings m
 Use GNU Make 4 or later, a writable TinyStan installation, and the standard TinyStan rules with a GCC or Clang toolchain. For models with a custom C++ header, use ordinary compilation. Keep the installation and native toolchain stable during builds. If you replace external headers, tools or dependencies in place, use a new build directory or clear the cache before rebuilding. See [how revisions are identified](architecture.md#from-stan-source-to-a-loaded-model).
 
 The `.dstan` directory beside the source retains the generated header, object and library for each revision. Treat these files as trusted native code. DStan does not evict old revisions. To reclaim space, remove the directory only after all processes using those models have exited and no builds are running. A stopped build can leave a temporary directory there.
+
+### Precompiled headers
+
+If you build several models or frequently edit Stan code, TinyStan can precompile the C++ headers those builds share. TinyStan 0.3.3 leaves this off by default. If only your data changes, pass the existing library path directly to `Model` and skip compilation.
+
+On [Ubuntu with GCC](release-checklist.md#precompiled-headers), preparing the header took 30 seconds and used about 875 MiB of disk space. Once it was ready, the median time to build the normal model in a fresh directory fell from 16.01 to 9.04 seconds. At that rate, about five builds that actually compile C++ would recover the setup time. The savings depend on the model and toolchain. Reopening a library or reusing a cached revision contributes no such savings.
+
+Pass `PRECOMPILED_HEADERS=true` to Make through `CompileOptions.makeArgs`. This example also enables [incremental compilation](#incremental-model-compilation).
+
+```d
+CompileOptions options;
+options.makeArgs = ["PRECOMPILED_HEADERS=true"];
+options.incremental = true;
+auto library = compileModel("fit.stan", options);
+```
+
+Keep passing the same options to `compileModel`. If you already supply other Make arguments, append the setting with `options.makeArgs ~= "PRECOMPILED_HEADERS=true";`. Omit the `incremental` assignment to use precompiled headers with ordinary builds.
+
+| When you call `compileModel` with both settings | What happens |
+| --- | --- |
+| First build in an installation without a precompiled header | Make prepares the header in the writable TinyStan installation, then builds the model. |
+| New model or edit that produces new C++ | The compiler can reuse the shared header while compiling the new revision. |
+| Unchanged or reverted source with a matching cached revision | DStan runs Make and stanc, then reuses the library without compiling or linking it again. |
+
+The header belongs to the TinyStan installation. Clearing a model's `.dstan` directory leaves it in place. Keep the compiler and build flags consistent across models. GCC can still find a compatible header after you stop requesting it through Make. For a clean comparison, use separate installations and [verify header use with GCC](../benchmarks/compile/README.md#verify-header-use-with-gcc).
 
 ### Rebuilding a model in a running process
 
