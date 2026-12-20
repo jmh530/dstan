@@ -10,9 +10,24 @@ DStan lets a D program compile a Stan model, run inference, and read the results
 | Ubuntu x86-64, including WSL | [Set up D, GNU Make and G++](docs/ubuntu.md) |
 | macOS | [Set up the macOS toolchain](docs/macos.md). On Apple silicon, LDC 1.43.0 passed the core tests, ABI fixtures, real-model suite and SIGINT checks. Intel Macs remain untested. |
 
-## Local development dependency
+## Summarize draws across chains
 
-DUB fetches [DPosterior](https://code.dlang.org/packages/dposterior) `~>0.1.1` for this development branch. The published DStan release has its own installation instructions. DStan re-exports the shared `Draws` type. Import `posterior` for summaries and diagnostics. Mir remains optional. Local [shared draws checks](docs/release-checklist.md#pending-shared-draws-integration) used LDC 1.43.0 on Windows and Ubuntu under WSL.
+On the development branch, DStan returns [DPosterior](https://code.dlang.org/packages/dposterior)'s `Draws` from NUTS sampling. With the [normal model](docs/getting-started.md#follow-one-run-in-d) loaded, select `theta` by name to summarize all four chains. The view skips saved warmup and reads directly from the model output.
+
+```d
+import dstan;
+import posterior : summarizeDraws;
+import std.stdio : writeln;
+
+SampleOptions options;
+options.chains = 4;
+auto fit = model.sample(options);
+auto s = summarizeDraws(fit["theta"]);
+writeln("Mean ", s.mean, "  SD ", s.sd, "  R-hat ", s.rhat);
+writeln("Bulk ESS ", s.bulk, "  Tail ESS ", s.tail);
+```
+
+DUB fetches DPosterior `~>0.1.1` automatically. Mir is optional. [Try the example](docs/getting-started.md#summarize-four-chains), [explore the draw views](docs/manual.md#reading-draws-by-name) or [migrate from DStan 0.2.0](docs/manual.md#migrating-from-dstan-020). The [published 0.2.0 tutorial](docs/getting-started.md#use-dstan-in-your-own-project) still uses the original result type.
 
 ## Using DStan
 

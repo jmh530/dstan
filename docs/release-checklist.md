@@ -15,7 +15,7 @@ On December 13, 2026, separate clean DUB projects fetched 0.1.0 and 0.1.2 from t
 
 The v0.2.0 tag points to `e9fd6de`. All nine [Windows and Linux jobs](https://github.com/jmh530/dstan/actions/runs/49635919041) and the [Apple silicon workflow](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on that commit. On native Windows x64 with LDC 1.43.0, a clean application fetched the exact `0.2.0` dependency from DUB, built without TinyStan and ran the tutorial with TinyStan 0.3.3. It returned shape `[1, 4000, 8]` and a posterior mean of 2.47669 for `theta`.
 
-## Pending shared Draws integration
+## Shared Draws integration
 
 The core and Mir example use [DPosterior](https://code.dlang.org/packages/dposterior) `~>0.1.1`. Version 0.1.0 introduced `Draws`, `DrawLayout.bind` and `dposterior:mir`. Version 0.1.1 is the first BSD-3-Clause release. DStan re-exports its `Draws` type and uses the optional `dposterior:mir` adapter in the Mir example. Existing saved-row indexing and caller buffers retain their layout. The result type now belongs to `posterior.result`, so rebuild consumers together with DStan.
 
@@ -37,9 +37,11 @@ The following checks used the adjacent DPosterior checkout at `828da0d` on Windo
 - The LDC standalone consumer ran two chains with saved warmup on both platforms. After model closure it checked the posterior mean, R-hat, bulk and tail ESS and the offset of each posterior value. Ubuntu also passed the experimental GDC 16.2.0 core and standalone consumer build checks.
 - In a separate Ubuntu copy with no sibling checkout, DUB resolved a locally registered snapshot of DPosterior. The core and Mir example tests passed with fresh selections. This exercised local package resolution only.
 
-### Remaining check
+### Integration and documentation checks
 
-- [ ] Verify hosted CI on the final revision before merging.
+The [PR #65 workflow](https://github.com/jmh530/dstan/actions/runs/50676445165) passed on `18fda7e`. The squash merge `0af75ac` has the same tree.
+
+On Windows x64, DMD 2.114.0 passed the core tests with `TINYSTAN` unset. A temporary application using the local DStan checkout and cached DPosterior 0.1.1 ran the README, [four-chain tutorial](getting-started.md#summarize-four-chains) and [named draw examples](manual.md#reading-draws-by-name) against previously compiled TinyStan 0.3.3 models. The tutorial returned shape `[4, 4000, 8]`, mean 2.49181, sample standard deviation 1.0032 and R-hat 1.00051. The examples checked saved warmup offsets, vector selection, summary order and matrix indexing.
 
 ## Future releases
 
@@ -223,7 +225,7 @@ All four core test modules passed with `TINYSTAN` unset. The D-only and combined
 
 ### Shared Draws on local DPosterior
 
-The [shared Draws draft](#pending-shared-draws-integration) used LDC 1.43.0 in release mode on Ubuntu x86-64 under WSL with the existing TinyStan 0.3.3 model libraries and native probes. Each number below is a change in GC bytes on the calling thread. Both call orders gave the same measurements.
+The [shared Draws draft](#shared-draws-integration) used LDC 1.43.0 in release mode on Ubuntu x86-64 under WSL with the existing TinyStan 0.3.3 model libraries and native probes. Each number below is a change in GC bytes on the calling thread. Both call orders gave the same measurements.
 
 | Draws | Columns | Standalone buffer | First `sample` | Each later `sample` | Each manual `Draws(...)` |
 | --- | --- | --- | --- | --- | --- |
