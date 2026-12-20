@@ -38,7 +38,7 @@ All tables occupy one contiguous D array. The offset is `(chain * savedDraws + d
 
 DStan re-exports `Draws` from the Phobos-only core of DPosterior. The first allocating NUTS fit builds an index of names and rectangular groups. The model retains this index for later NUTS fits without retaining earlier observations. Laplace and Pathfinder build their own indexes because they have different diagnostic columns. Each result's sampling, warmup and Mir views share its index and borrow its numerical storage. Caller-buffer methods retain their original storage contract.
 
-Local [shared draws checks](release-checklist.md#pending-shared-draws-integration) used LDC 1.43.0 on Windows and Ubuntu under WSL. [Reading draws by name](manual.md#reading-draws-by-name)
+Local [shared draws checks](release-checklist.md#shared-draws-integration) used LDC 1.43.0 on Windows and Ubuntu under WSL. [Reading draws by name](manual.md#reading-draws-by-name)
 
 ## Checks at the native boundary
 

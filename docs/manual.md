@@ -209,31 +209,56 @@ Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the
 
 ## Reading draws by name
 
-On the development branch, `import dstan;` exposes the shared `Draws` result. The example below uses the NUTS `settings` from above and saves warmup draws. Single-name lookup defaults to sampling rows. Three-index access still addresses all saved rows.
+On the development branch, `import dstan;` exposes DPosterior's `Draws`. DStan runs the model and supplies the draw buffer. DPosterior provides named views, summaries and diagnostics. The optional Mir adapter exposes multidimensional slices.
+
+Using the [two-chain NUTS settings](#nuts-sampling), save warmup before sampling. With the default 1,000 warmup iterations, each chain now has 5,000 saved rows. The view `theta[0]` contains only the 4,000 sampling draws from chain zero.
 
 ```d
-import posterior;
+import posterior : summarizeDraws;
+
 settings.saveWarmup = true;
 auto fit = model.sample(settings);
 auto theta = fit["theta"];
+assert(theta.length == 2 && theta[0].length == 4000);
+assert(theta[0][0] == fit[0, fit.savedWarmup, "theta"]);
 auto summary = summarizeDraws(theta);
-auto convergence = summary.rhat;
-auto warm = fit.warmup["theta"];
-auto trace = fit.all["theta"];
 ```
 
-For a vector, `fit["x"].component(0)` selects the same draws as `fit["x.1"]`. With the optional `dposterior:mir` package and `import posterior.mir;`, use `fit["x"].asSlice!1` for the whole vector or `fit["grid"].asSlice!2` for a matrix. Chain and iteration precede the component axes. Use `fit.asMir` for repeated scalar lookups.
+| Expression | What it reads |
+| --- | --- |
+| `fit["theta"]` | Sampling rows across chains, equivalent to `fit.sampling["theta"]` |
+| `fit.warmup["theta"]` | Saved warmup rows, empty in each chain when warmup was discarded |
+| `fit.all["theta"]` | Warmup followed by sampling within each chain |
+| `fit[0, 0, "theta"]` | First saved value in chain zero, a warmup value in this example |
+| `fit.posteriorColumn(1, "theta")` | Strided Phobos range over the second chain's sampling rows |
+| `fit["x"].component(0)` | Sampling draws for `x.1` in the [structured model](../tests/models/structured.stan) |
+| `fit["grid"].component(1, 0)` | Sampling draws for `grid.2.1` in that model |
 
-`Draws` uses zero-based chain and saved-row indices. Look up an exact flattened name with `fit.columnIndex("grid.2.1")`, or read one value with `fit[chain, row, "grid.2.1"]`. The lookup uses a shared name index and throws for an absent name. The first allocating NUTS fit builds this index. Subsequent fits on the same model reuse it with independent buffers. Caller-buffer sampling skips index construction. For repeated positional reads, look up the column once.
+### Vectors, matrices and selections
+
+D indices start at zero. Flattened Stan names use one-based coordinates. For the [structured model](../tests/models/structured.stan), pass one component to a scalar summary or select a whole variable to summarize each component. The following example assumes `fit` comes from that model.
 
 ```d
-// Take a view of theta in the second chain of the NUTS example above.
-auto theta = fit.posteriorColumn(1, "theta");
-assert(theta.length == settings.draws);
-double firstPosteriorTheta = theta[0];
+import posterior : summarizeDraws;
+
+auto first = summarizeDraws(fit["x"].component(0));
+auto selected = fit.select("x", "total");
+auto rows = summarizeDraws(selected);
+assert(selected.names == ["x.1", "x.2", "total"]);
+assert(rows[0].mean == first.mean);
 ```
 
-`chainValues(chain)`, `warmupValues(chain)` and `posteriorValues(chain)` return flat slices of consecutive rows, each with `fit.shape[2]` columns. A named posterior column is a strided Phobos range. These views share the draw buffer, remain usable after `Model.close()`, and allow writes through mutable results. A chain with no saved warmup has an empty warmup slice.
+Each result corresponds to the name at the same index. Reuse a selection for repeated analyses of the same columns. Calling `summarizeDraws(fit)` includes every column, including sampler diagnostics. See [DPosterior's analysis guide](https://github.com/jmh530/dposterior/blob/v0.1.1/docs/analysis.md#summaries-and-intervals) for quantiles, workspaces and diagnostic definitions.
+
+Use `fit.columnIndex("grid.2.1")` for the numeric column index. A missing name throws. The first allocating NUTS fit builds the name index. Subsequent fits on the same model reuse it with independent buffers. Caller-buffer sampling skips index construction.
+
+### Storage and lifetime
+
+TinyStan stores columns together within each saved row, then rows within each chain. The three dimensions of `fit.shape` are chains, saved rows per chain and columns. `chainValues(chain)`, `warmupValues(chain)` and `posteriorValues(chain)` return flat slices of consecutive rows. A single column advances by `fit.shape[2]` doubles per row.
+
+Views borrow the numerical storage and remain usable after `model.close()` for DStan-allocated results. Writing through a mutable `posteriorColumn` changes what other views of the same buffer read. To keep an independent snapshot of one chain's sampling values before overwriting the buffer, use `import std.array : array;` and `auto snapshot = fit.posteriorColumn(0, "theta").array;`.
+
+### Reusing caller-owned buffers
 
 Construct a result over an existing D buffer with `Draws(values, names, shape, savedWarmup)`. Construction checks the dimensions, name count and warmup boundary. The four descriptors are read-only. To replace a descriptor, assign a newly constructed `Draws`. Element writes such as `fit.values[i] = x` still update the shared storage.
 
@@ -258,7 +283,15 @@ foreach (seed; [321u, 322u])
 
 When migrating a brace initializer, pass its fields to the constructor in the same order. For immutable draws, qualify the constructor too, for example `auto fit = immutable Draws([1.0], ["theta"], [1, 1, 1]);`. Draws constructed over local arrays and their views may be used for the lifetime of those arrays.
 
+### Migrating from DStan 0.2.0
+
+Keep `import dstan;` and existing calls to `fit[chain, row, name]`, `posteriorColumn` and `sampleInto`. Saved-row order and warmup offsets are unchanged. Rebuild DStan and its consumers together because `Draws` is now defined in `posterior.result`. DUB resolves DPosterior `~>0.1.1` through DStan. Add `import posterior : summarizeDraws;` where you need summaries.
+
+When replacing a loop over `fit.posteriorColumn(0, "theta")`, use `fit["theta"][0]` to keep the same chain. Passing `fit["theta"]` to `summarizeDraws` includes all chains.
+
 ## Viewing draws with Mir
+
+Add `dependency "dposterior:mir" version="~>0.1.1"` to your application's `dub.sdl` and import `posterior.mir`. Use `fit["x"].asSlice!1` for a vector or `fit["grid"].asSlice!2` for a matrix. Chain and iteration precede the component axes. Use `fit.asMir` for repeated scalar lookups.
 
 The [Mir example](../examples/mir-draws/source/app.d) runs four chains and saves warmup. Its [column view](../examples/mir-draws/source/columns.d) uses `fit.asMir[name][chain]`. Selecting one chain and a named sampling column gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. The optional adapter brings in mir-algorithm. The DStan core requires neither Mir nor an external FFT library.
 

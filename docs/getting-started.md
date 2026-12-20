@@ -74,6 +74,27 @@ writeln("Posterior mean of theta: ", sum / theta.length);
 
 Chain indices start at zero. The draws belong to D, so this code can read them after closing the model. As an experiment, change the input `mu` in your copy of the application and run it again. The sampled mean should follow the new value.
 
+## Summarize four chains
+
+This step uses the development checkout. If you use the published DStan 0.2.0 package, keep the original example and skip to [project setup](#use-dstan-in-your-own-project).
+
+In the [normal example](../examples/normal/app.d), add `options.chains = 4;` before `model.sample(options)`. Keep `model.close();` and the line that prints the shape and names. Replace the calculation starting at `auto theta` with the following code.
+
+```d
+import posterior : summarizeDraws;
+
+auto theta = result["theta"];
+auto summary = summarizeDraws(theta);
+writeln("Posterior mean of theta: ", summary.mean);
+writeln("Posterior SD of theta: ", summary.sd);
+writeln("R-hat: ", summary.rhat);
+writeln("Bulk ESS: ", summary.bulk, "  Tail ESS: ", summary.tail);
+```
+
+Run the same command again. Expect shape `[4, 4000, 8]`, a mean near the supplied value of `mu` (2.5 in the original example) and a sample standard deviation near 1. The earlier loop reads chain zero. Here `theta[0]` gives that chain and `summarizeDraws(theta)` uses all 16,000 posterior draws, preserving the chain boundaries for diagnostics.
+
+R-hat compares variation within and between chains. For this example it should be close to 1. Bulk and tail effective sample sizes (ESS) describe how much independent information the draws provide about the center and tails of the distribution. See [DPosterior's diagnostics guide](https://github.com/jmh530/dposterior/blob/v0.1.1/docs/analysis.md#diagnostics) for details and [the DStan manual](manual.md#reading-draws-by-name) for warmup and vector parameters.
+
 ## Use DStan in your own project
 
 Create a new application directory in a writable path without spaces. Save the following as `dub.json` to use DStan 0.2.0 from the [DUB registry](https://code.dlang.org/packages/dstan).
@@ -86,7 +107,7 @@ Create a new application directory in a writable path without spaces. Save the f
 }
 ```
 
-Create a `source` directory and copy [app.d](../examples/normal/app.d) into it. Copy [normal.stan](../tests/models/normal.stan) into the application directory beside `dub.json`. From that directory, build and run the application in the terminal you used for setup.
+Create a `source` directory and copy the [original one-chain app.d](https://github.com/jmh530/dstan/blob/v0.2.0/examples/normal/app.d) into it. If you tried the four-chain example above, leave those development-only edits out of this project. Copy [normal.stan](../tests/models/normal.stan) into the application directory beside `dub.json`. From that directory, build and run the application in the terminal you used for setup.
 
 **Ubuntu or macOS**
 
