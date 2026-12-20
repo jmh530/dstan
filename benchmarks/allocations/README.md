@@ -29,7 +29,10 @@ The report gives the output `payload` in bytes and two `gc_bytes` records per sh
 | `fits[].sample` | Sample into a fresh array and return the result |
 | `fits[].sample_into` | Sample into the existing array |
 | `fits[].wrap` | Construct a borrowed `Draws` using the written prefix, existing names and shape |
+| `fits[].bind` | Bind the same buffer to a layout prepared once before the loop |
 | `fits[].read` | Look up and sum the borrowed posterior column for `theta` |
+
+Compare the first `sample` (which builds the model's name index) separately from fits 2–5. Manual construction rebuilds the index every time.
 
 GC allocation sizes can include rounding. A zero delta only covers GC allocations on the calling thread. The next reused fit overwrites the borrowed values.
 

@@ -10,6 +10,10 @@ DStan lets a D program compile a Stan model, run inference, and read the results
 | Ubuntu x86-64, including WSL | [Set up D, GNU Make and G++](docs/ubuntu.md) |
 | macOS | [Set up the macOS toolchain](docs/macos.md). On Apple silicon, LDC 1.43.0 passed the core tests, ABI fixtures, real-model suite and SIGINT checks. Intel Macs remain untested. |
 
+## Local development dependency
+
+DUB fetches [DPosterior](https://code.dlang.org/packages/dposterior) `~>0.1.1` for this development branch. The published DStan release has its own installation instructions. DStan re-exports the shared `Draws` type. Import `posterior` for summaries and diagnostics. Mir remains optional. Local [shared draws checks](docs/release-checklist.md#pending-shared-draws-integration) used LDC 1.43.0 on Windows and Ubuntu under WSL.
+
 ## Using DStan
 
 - [User manual](docs/manual.md) covers model compilation, native D input, inference options and working with draws.

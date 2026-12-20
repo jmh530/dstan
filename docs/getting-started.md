@@ -6,7 +6,7 @@ In this example, `theta` follows a normal distribution with mean 2.5 and standar
 
 This guide assumes you already have DUB and either DMD or LDC installed and on your path. Your compiler needs D frontend version 2.112.0 or later and a C preprocessor for the TinyStan header.
 
-1. Clone DStan into a writable directory whose path contains no spaces. Run `git clone https://github.com/jmh530/dstan.git`, then `cd dstan`.
+1. Clone DStan into a writable directory whose path contains no spaces. Run `git clone https://github.com/jmh530/dstan.git`, then `cd dstan`. DUB fetches DPosterior `~>0.1.1` on the first build.
 2. Download the complete release asset `tinystan-0.3.3.tar.gz` and extract it into a writable path without spaces. The extracted directory should contain `Makefile`, `src/version.hpp` and `stan/lib/stan_math`. GitHub’s automatic source archives omit the Stan dependencies. [TinyStan 0.3.3 release](https://github.com/WardBrian/tinystan/releases/tag/v0.3.3)
 3. Follow the guide for [Windows](windows.md), [Ubuntu or WSL](ubuntu.md) or [macOS](macos.md) to set the `TINYSTAN` path and check your compilers. TinyStan uses GNU Make and a C++17 compiler to build the model. Use GNU Make 3.82 or newer for models with Stan includes.
 

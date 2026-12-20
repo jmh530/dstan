@@ -40,7 +40,7 @@ jobs:
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/consumer/run.py --compiler "${{ env.DC }}" --build-only
       - name: Test draw views with DIP1000 lifetime checks
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
-        run: '"$DC" -preview=dip1000 -unittest -main -run source/dstan/result.d'
+        run: DFLAGS="-unittest -preview=dip1000" dub test --compiler="$DC"
       - name: Build and test the Mir draws example
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'ldc-')
         run: |

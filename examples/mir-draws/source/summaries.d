@@ -3,52 +3,23 @@ module summaries;
 import columns : posteriorColumn;
 import dstan : Draws;
 
-struct Summary
-{
-    double mean, sd, lower, q25, median, q75, upper;
-}
-
-/**
-Params:
-    fit = NUTS draws with at least two finite posterior observations across chains.
-    name = Exact flattened name of the output to pool.
-Returns: The pooled mean, sample standard deviation and type 7 quantiles at
-    2.5%, 25%, 50%, 75% and 97.5%, excluding saved warmup. The draw buffer stays in order.
-Throws: Exception if the named output is absent.
-*/
-Summary summarize(Draws fit, string name)
-{
-    import mir.ndslice : sliced;
-    import mir.stat.descriptive.univariate : mean, standardDeviation, quantile;
-
-    // Pool only this output. Quantile selection may reorder the scratch space.
-    const n = fit.shape[1] - fit.savedWarmup;
-    auto pooled = new double[fit.shape[0] * n];
-    foreach (chain; 0 .. fit.shape[0])
-    {
-        auto column = posteriorColumn(fit, chain, name);
-        foreach (i; 0 .. n)
-            pooled[chain * n + i] = column[i];
-    }
-    auto values = pooled.sliced;
-    const average = values.mean;
-    const sd = values.standardDeviation;
-    auto q = values.quantile!("type7", true)(0.025, 0.25, 0.5, 0.75, 0.975);
-    return Summary(average, sd, q[0], q[1], q[2], q[3], q[4]);
-}
+immutable probabilities = [0.025, 0.25, 0.5, 0.75, 0.975];
 
 unittest
 {
+    import posterior : McmcWorkspace, Statistic, summarizeDraws;
     import std.math : abs, sqrt;
     auto fit = Draws([99., 0., 4., 10., 2., 20., 88., 0., 1., 30., 3., 40.],
         ["x.1", "x.2"], [2, 3, 2], 1);
     auto original = fit.values.dup;
-    auto s = summarize(fit, "x.1");
+    auto work = McmcWorkspace(4);
+    double[probabilities.length] q;
+    auto s = summarizeDraws!(Statistic.moments)(fit["x.1"], work, probabilities, q[]);
     assert(s.mean == 2.5 && abs(s.sd - sqrt(5.0 / 3)) < 1e-12);
-    assert(abs(s.lower - 1.075) < 1e-12 && abs(s.upper - 3.925) < 1e-12);
-    assert(s.q25 == 1.75 && s.median == 2.5 && s.q75 == 3.25);
-    assert(summarize(fit, "x.2").median == 25);
-    assert(fit.values == original);
+    assert(abs(q[0] - 1.075) < 1e-12 && abs(q[4] - 3.925) < 1e-12);
+    assert(q[1] == 1.75 && q[2] == 2.5 && q[3] == 3.25);
+    summarizeDraws!(Statistic.moments)(fit["x.2"], work, probabilities, q[]);
+    assert(q[2] == 25 && fit.values == original);
 }
 
 struct ChainDiagnostics

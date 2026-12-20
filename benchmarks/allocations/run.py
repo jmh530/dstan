@@ -61,7 +61,7 @@ def main():
                                            "required_count": int(row["required_count"]),
                                            "buffer": int(row["buffer"]), "fits": []})
             report["gc_bytes"][-1]["fits"].append({
-                key: int(row[key]) for key in ("sample", "sample_into", "wrap", "read")})
+                key: int(row[key]) for key in ("sample", "sample_into", "wrap", "bind", "read")})
     if args.native:
         for report in reports:
             report["native_requests"] = native_fits(

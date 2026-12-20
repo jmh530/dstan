@@ -1,5 +1,6 @@
 import core.memory : GC;
 import dstan;
+import posterior.result : DrawLayout;
 import std.conv : to;
 import std.digest : toHexString;
 import std.digest.sha : sha256Of;
@@ -36,6 +37,7 @@ private void profile(string library, int draws, size_t columns, bool reuseFirst)
     const bufferBytes = GC.allocatedInCurrentThread() - start;
     enforce(bufferBytes >= count * double.sizeof, "GC counter missed the output buffer");
 
+    auto layout = DrawLayout(model.names);
     foreach (i; 0 .. 5)
     {
         Draws fresh, borrowed;
@@ -62,6 +64,11 @@ private void profile(string library, int draws, size_t columns, bool reuseFirst)
                 sampleBytes = GC.allocatedInCurrentThread() - start;
             }
         }
+        start = GC.allocatedInCurrentThread();
+        auto bound = layout.bind(buffer, shape[0], shape[1]);
+        const bindBytes = GC.allocatedInCurrentThread() - start;
+        enforce(bound.shape == shape && bound.values is buffer && bound.names is layout.names,
+            "Unexpected layout binding");
         enforce(fresh.shape == shape && borrowed.shape == shape &&
             borrowed.values is buffer && fresh.values.ptr != buffer.ptr,
             "Unexpected shape or buffer ownership");
@@ -79,7 +86,7 @@ private void profile(string library, int draws, size_t columns, bool reuseFirst)
 
         writeln(draws, ",", columns, ",", reuseFirst ? "sampleInto" : "sample", ",", i + 1,
             ",", count * double.sizeof, ",", setupBytes, ",", countBytes, ",", bufferBytes,
-            ",", sampleBytes, ",", intoBytes, ",", wrapBytes, ",", readBytes, ",", digest.toHexString);
+            ",", sampleBytes, ",", intoBytes, ",", wrapBytes, ",", bindBytes, ",", readBytes, ",", digest.toHexString);
     }
 }
 
@@ -87,7 +94,7 @@ void main(string[] args)
 {
     enforce(args.length == 3 || (args.length == 4 && args[3] == "--reuse-first"),
         "Expected normal_model.so wide_model.so [--reuse-first]");
-    writeln("draws,columns,first,fit,payload,setup,required_count,buffer,sample,sample_into,wrap,read,sha256");
+    writeln("draws,columns,first,fit,payload,setup,required_count,buffer,sample,sample_into,wrap,bind,read,sha256");
     foreach (n; [4_000, 40_000, 400_000])
         profile(args[1], n, 8, args.length == 4);
     foreach (width; [128, 1024])

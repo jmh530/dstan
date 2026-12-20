@@ -925,8 +925,16 @@ void main(string[] args)
     shortFit.draws = 4;
     shortFit.saveWarmup = true;
     auto structuredFit = second.sample(shortFit);
+    auto repeatedFit = second.sample(shortFit);
+    assert(repeatedFit.sampling.names.ptr == structuredFit.sampling.names.ptr);
+    assert(repeatedFit.values.ptr != structuredFit.values.ptr);
     auto column = structuredFit.posteriorColumn(1, "grid.2.1");
     second.close();
+    assert(structuredFit["x"].shape == [2]);
+    assert(structuredFit["grid"].shape == [2, 3]);
+    assert(structuredFit.warmup["total"][1].length == shortFit.warmup);
+    assert(structuredFit["points"].component(1, 2)[1][0] == 203);
+    assert(&structuredFit["grid"].component(1, 0)[1][0] == &column[0]);
     assert(column.length == shortFit.draws && structuredFit.columnIndex("grid.2.1") == 11);
     auto width = structuredFit.names.length;
     auto chain = structuredFit.chainValues(1);
@@ -939,7 +947,11 @@ void main(string[] args)
         assert(column[i] == 21 && &column[i] == &posterior[i * width + 11]);
         assert(structuredFit[1, shortFit.warmup + i, "points.2.3"] == 203);
     }
+    import posterior : Statistic, summarizeDraws;
     column[1] = -21;
+    assert(repeatedFit["grid.2.1"][1][1] == 21);
+    // One modified observation among eight post-warmup values across two chains.
+    assert(summarizeDraws!(Statistic.moments)(structuredFit["grid"].component(1, 0)).mean == 15.75);
     assert(structuredFit[1, shortFit.warmup + 1, 11] == -21);
     auto reopened = Model(normal, `{"mu":1}`, 1, dirs);
     assert(reopened.names == result.names);
