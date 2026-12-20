@@ -31,10 +31,21 @@ with tempfile.TemporaryDirectory(prefix="dstan-consumer-") as directory:
     shutil.copyfile(fixture / "app.d", project / "source" / "app.d")
     build_env = {**os.environ, "DUB_HOME": str(project / "dub-home")}
     build_env.pop("TINYSTAN", None)
-    subprocess.run(["dub", "build", "--arch=x86_64", "--force", "--skip-registry=all",
+    subprocess.run(["dub", "build", "--arch=x86_64", "--force",
                     "--compiler=" + os.path.abspath(compiler)], cwd=project, env=build_env, check=True)
 
+    description = subprocess.check_output(
+        ["dub", "describe", "--arch=x86_64", "--compiler=" + os.path.abspath(compiler)],
+        cwd=project, env=build_env, text=True)
+    packages = {package["name"] for package in json.loads(description)["packages"]}
+    if "dposterior" not in packages or any(
+        name.startswith(("mir-", "dposterior:mir", "dfft")) for name in packages
+    ):
+        raise SystemExit(f"Unexpected core dependencies: {packages}")
+
+    executable = project / ("dstan-consumer.exe" if os.name == "nt" else "dstan-consumer")
+    if not executable.is_file():
+        raise SystemExit("DUB did not build the consumer executable")
     if not args.build_only:
         shutil.copyfile(repo / "tests/models/normal.stan", project / "normal.stan")
-        executable = project / ("dstan-consumer.exe" if os.name == "nt" else "dstan-consumer")
         subprocess.run([executable, *(path.resolve() for path in args.dll_dirs)], cwd=project, check=True)

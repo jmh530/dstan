@@ -15,6 +15,32 @@ On December 13, 2026, separate clean DUB projects fetched 0.1.0 and 0.1.2 from t
 
 The v0.2.0 tag points to `e9fd6de`. All nine [Windows and Linux jobs](https://github.com/jmh530/dstan/actions/runs/49635919041) and the [Apple silicon workflow](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on that commit. On native Windows x64 with LDC 1.43.0, a clean application fetched the exact `0.2.0` dependency from DUB, built without TinyStan and ran the tutorial with TinyStan 0.3.3. It returned shape `[1, 4000, 8]` and a posterior mean of 2.47669 for `theta`.
 
+## Pending shared Draws integration
+
+The core and Mir example use [DPosterior](https://code.dlang.org/packages/dposterior) `~>0.1.1`. Version 0.1.0 introduced `Draws`, `DrawLayout.bind` and `dposterior:mir`. Version 0.1.1 is the first BSD-3-Clause release. DStan re-exports its `Draws` type and uses the optional `dposterior:mir` adapter in the Mir example. Existing saved-row indexing and caller buffers retain their layout. The result type now belongs to `posterior.result`, so rebuild consumers together with DStan.
+
+### Published DPosterior 0.1.1
+
+On December 20, 2026, clean copies of the DStan draft on `dab59ec` resolved DPosterior 0.1.1 from DUB without a sibling checkout on Windows x64 and Ubuntu x86-64 under WSL. DMD 2.114.0 and LDC 1.43.0 passed the core and DIP1000 tests with `TINYSTAN` unset, built standalone consumers and passed the Mir example tests. Fresh selections contained only DPosterior for the core. The Mir example added mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1.
+
+With LDC 1.43.0 and TinyStan 0.3.3, both platforms passed the full integration suite, ran the standalone consumer with saved warmup and ran the normal and correlated models through the Mir example. The integration and example selections both resolved DPosterior 0.1.1 from the registry.
+
+On Windows x64, DMD 2.112.0, the oldest DMD release in the CI matrix, passed the core, DIP1000 and Mir example tests. All eight DUB projects built with fresh selections from cached registry packages. Each selected DPosterior 0.1.1. Only the Mir example selected Mir.
+
+### Earlier checkout checks
+
+The following checks used the adjacent DPosterior checkout at `828da0d` on Windows x64 and Ubuntu x86-64 under WSL unless otherwise indicated.
+
+- LDC 1.43.0 passed DPosterior core and Mir tests and the DStan Mir example tests. Both LDC and DMD 2.114.0 passed DStan core and DIP1000 tests with `TINYSTAN` unset and built standalone applications with empty DUB homes. DMD documentation link checks passed. The core graph contained DPosterior and excluded Mir and dfft.
+- With LDC and TinyStan 0.3.3, both platforms passed the ABI fixtures and interrupt recovery checks with one and two workers. The four-chain Mir example reported a mean of 2.49 and sample standard deviation of 1.00 for the normal model across 16,000 post-warmup draws. The correlated model reported standard deviations of 1.00 and 1.40. Neither model had divergences or maximum depth hits. See the [allocation results](#shared-draws-on-local-dposterior).
+- The full TinyStan 0.3.3 integration suite passed on both platforms with LDC. Both returned shape `[1, 4000, 8]`, mean 2.476691555006 and sample standard deviation 1.009324489816 for the normal model. The structured model checked warmup, flattened coordinates, shared metadata and independent buffers. After model closure a write through a borrowed column changed the pooled DPosterior mean for that fit alone.
+- The LDC standalone consumer ran two chains with saved warmup on both platforms. After model closure it checked the posterior mean, R-hat, bulk and tail ESS and the offset of each posterior value. Ubuntu also passed the experimental GDC 16.2.0 core and standalone consumer build checks.
+- In a separate Ubuntu copy with no sibling checkout, DUB resolved a locally registered snapshot of DPosterior. The core and Mir example tests passed with fresh selections. This exercised local package resolution only.
+
+### Remaining check
+
+- [ ] Verify hosted CI on the final revision before merging.
+
 ## Future releases
 
 ### Release preparation PR
@@ -177,6 +203,8 @@ All four core test modules passed with `TINYSTAN` unset. The summary accepted bo
 
 ## Sampling allocations
 
+### Before shared Draws
+
 The [allocation benchmark](../benchmarks/allocations/README.md) ran on Ubuntu 24.04 x86-64 under WSL with LDC 1.43.0 in release mode, GCC 13.3.0 and TinyStan 0.3.3. Each shape used one chain and one thread. The eight-column model varies the number of saved draws. The wide model adds generated quantities while keeping one sampled parameter.
 
 | Draws | Columns | Output bytes | Model setup GC bytes | GC bytes per `sample` | Native calls per repeated fit | Native bytes requested per repeated fit |
@@ -192,6 +220,20 @@ In all 50 pairs, `sample` allocated exactly the GC bytes measured for one standa
 The separate native probe counted direct allocator calls from linked objects on the calling thread during sampling. Fits two through five agreed for each shape. The first fit in each native process added 12 requests totaling 160 extra bytes. These totals measure cumulative requests and exclude allocations internal to shared libraries. They cannot be used to estimate peak resident memory.
 
 All four core test modules passed with `TINYSTAN` unset. The D-only and combined runs produced identical D measurements and draw hashes in both call orders. All 25 native fits matched the complete D draw buffers for their shapes. With simulated probe output, the runner rejected missing and duplicate fits, negative counters, fits with no observed requests and mismatched draw hashes.
+
+### Shared Draws on local DPosterior
+
+The [shared Draws draft](#pending-shared-draws-integration) used LDC 1.43.0 in release mode on Ubuntu x86-64 under WSL with the existing TinyStan 0.3.3 model libraries and native probes. Each number below is a change in GC bytes on the calling thread. Both call orders gave the same measurements.
+
+| Draws | Columns | Standalone buffer | First `sample` | Each later `sample` | Each manual `Draws(...)` |
+| --- | --- | --- | --- | --- | --- |
+| 4,000 | 8 | 258,048 | 259,616 | 258,048 | 1,568 |
+| 40,000 | 8 | 2,564,096 | 2,565,664 | 2,564,096 | 1,568 |
+| 400,000 | 8 | 25,604,096 | 25,605,664 | 25,604,096 | 1,568 |
+| 4,000 | 128 | 4,100,096 | 4,126,688 | 4,100,096 | 26,592 |
+| 4,000 | 1,024 | 32,772,096 | 32,880,608 | 32,772,096 | 108,512 |
+
+The first `sample` paid for the name index once per model. Fits two through five allocated exactly one output buffer each. Manual construction over caller storage rebuilt the index on every fit. With storage and layout prepared, `sampleInto`, `DrawLayout.bind` and reading the posterior column each measured zero GC bytes. All 50 pairs passed the full-buffer hash checks across repetitions and call orders. The 25 native fits matched the D results.
 
 ## Precompiled headers
 

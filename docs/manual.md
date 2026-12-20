@@ -209,7 +209,22 @@ Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the
 
 ## Reading draws by name
 
-`Draws` uses zero-based chain and saved-row indices. Look up an exact flattened name with `fit.columnIndex("grid.2.1")`, or read one value with `fit[chain, row, "grid.2.1"]`. The lookup scans the names in output order and throws for an absent name. For repeated positional reads, look up the column once.
+On the development branch, `import dstan;` exposes the shared `Draws` result. The example below uses the NUTS `settings` from above and saves warmup draws. Single-name lookup defaults to sampling rows. Three-index access still addresses all saved rows.
+
+```d
+import posterior;
+settings.saveWarmup = true;
+auto fit = model.sample(settings);
+auto theta = fit["theta"];
+auto summary = summarizeDraws(theta);
+auto convergence = summary.rhat;
+auto warm = fit.warmup["theta"];
+auto trace = fit.all["theta"];
+```
+
+For a vector, `fit["x"].component(0)` selects the same draws as `fit["x.1"]`. With the optional `dposterior:mir` package and `import posterior.mir;`, use `fit["x"].asSlice!1` for the whole vector or `fit["grid"].asSlice!2` for a matrix. Chain and iteration precede the component axes. Use `fit.asMir` for repeated scalar lookups.
+
+`Draws` uses zero-based chain and saved-row indices. Look up an exact flattened name with `fit.columnIndex("grid.2.1")`, or read one value with `fit[chain, row, "grid.2.1"]`. The lookup uses a shared name index and throws for an absent name. The first allocating NUTS fit builds this index. Subsequent fits on the same model reuse it with independent buffers. Caller-buffer sampling skips index construction. For repeated positional reads, look up the column once.
 
 ```d
 // Take a view of theta in the second chain of the NUTS example above.
@@ -222,13 +237,32 @@ double firstPosteriorTheta = theta[0];
 
 Construct a result over an existing D buffer with `Draws(values, names, shape, savedWarmup)`. Construction checks the dimensions, name count and warmup boundary. The four descriptors are read-only. To replace a descriptor, assign a newly constructed `Draws`. Element writes such as `fit.values[i] = x` still update the shared storage.
 
+For repeated NUTS fits with caller-owned storage, prepare one DPosterior layout for the model’s column order. Each binding borrows the written prefix. Finish reading its values before reusing the buffer.
+
+```d
+import posterior : DrawLayout, Statistic, summarizeDraws;
+import std.stdio : writeln;
+auto layout = DrawLayout(model.names);
+auto buffer = new double[model.requiredCount(settings)];
+auto warmup = settings.saveWarmup ? settings.warmup : 0;
+foreach (seed; [321u, 322u])
+{
+    settings.seed = seed;
+    auto written = model.sampleInto(buffer, settings);
+    auto fit = layout.bind(buffer[0 .. written], settings.chains,
+        warmup + settings.draws, warmup);
+    auto moments = summarizeDraws!(Statistic.moments)(fit["theta"]);
+    writeln(moments.mean);
+}
+```
+
 When migrating a brace initializer, pass its fields to the constructor in the same order. For immutable draws, qualify the constructor too, for example `auto fit = immutable Draws([1.0], ["theta"], [1, 1, 1]);`. Draws constructed over local arrays and their views may be used for the lifetime of those arrays.
 
 ## Viewing draws with Mir
 
-The [Mir example](../examples/mir-draws/source/app.d) runs four chains and saves warmup. Its [column view](../examples/mir-draws/source/columns.d) uses `fit.values.sliced(fit.shape)` to view the existing array as chains, saved draws and columns. Selecting one chain and a named column from `fit.savedWarmup` onward gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. Only the example depends on mir-algorithm and mir-stat.
+The [Mir example](../examples/mir-draws/source/app.d) runs four chains and saves warmup. Its [column view](../examples/mir-draws/source/columns.d) uses `fit.asMir[name][chain]`. Selecting one chain and a named sampling column gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. The optional adapter brings in mir-algorithm. The DStan core requires neither Mir nor an external FFT library.
 
-The example prints the model name, chain count, iteration settings and total posterior draws. Its table follows [RStan's default quantiles](https://mc-stan.org/rstan/reference/print.stanfit.html) and includes the log posterior (`lp__`). For each row the [summary functions](../examples/mir-draws/source/summaries.d) pool 4,000 posterior draws per chain into a temporary array, then compute the mean, sample standard deviation and 2.5th, 25th, 50th, 75th and 97.5th percentiles. Type 7 quantile selection can rearrange that array without disturbing the original draw order. The table displays `x[1]` and `x[2]` for the correlated model. Use `x.1` and `x.2` for column lookup.
+The example prints the model name, chain count, iteration settings and total posterior draws. Its table follows [RStan's default quantiles](https://mc-stan.org/rstan/reference/print.stanfit.html) and includes the log posterior (`lp__`). For each row, DPosterior’s `summarizeDraws!(Statistic.moments)` computes the pooled mean, sample standard deviation and five requested type 7 quantiles across the 4,000 posterior draws per chain. All rows reuse one `McmcWorkspace`, preserving the original draw order. The table displays `x[1]` and `x[2]` for the correlated model. Use `x.1` and `x.2` for column lookup.
 
 The NUTS diagnostics read the posterior views directly to count divergences and transitions reaching the configured maximum tree depth separately for each chain. These counts alone cannot establish convergence. The example does not compute Monte Carlo standard errors, effective sample sizes or R-hat.
 

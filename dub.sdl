@@ -4,6 +4,7 @@ homepage "https://github.com/jmh530/dstan"
 authors "John Michael Hall (maintainer)"
 copyright "Copyright (c) 2026, DStan contributors"
 license "BSD-3-Clause"
+dependency "dposterior" version="~>0.1.1"
 targetType "library"
 toolchainRequirements frontend=">=2.112.0"
 // Suppress DUB's implicit "source" entry so GDC sees the preprocessed header first.

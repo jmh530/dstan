@@ -3,6 +3,7 @@ module dstan.model;
 
 import dstan.internal.library;
 import dstan.result;
+import posterior.result : DrawLayout;
 import dstan.internal.tinystan;
 import std.string : fromStringz, split, strip, toStringz;
 
@@ -277,6 +278,7 @@ struct Model
     private TinyStanModel* handle;
     private size_t freeParamCount;
     private immutable(string)[] columns;
+    private DrawLayout samplingLayout;
 
     /**
     Params:
@@ -798,9 +800,10 @@ struct Model
     {
         auto values = new double[count];
         runSampler(values, options, stepSizes, inverseMetric);
-        return Draws(values, columns,
-            [cast(size_t)options.chains, cast(size_t)options.savedRows(), columns.length],
-            cast(size_t)options.savedWarmup());
+        // The model is thread-local. Cache only metadata, never a previous draw buffer.
+        if (!samplingLayout.names.length)
+            samplingLayout = DrawLayout(columns);
+        return samplingLayout.bind(values, options.chains, options.savedRows(), options.savedWarmup());
     }
 
     /**

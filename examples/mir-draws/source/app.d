@@ -1,6 +1,7 @@
 import dstan;
 import std.exception : enforce;
-import summaries : diagnostics, summarize;
+import posterior : McmcWorkspace, Statistic, summarizeDraws;
+import summaries : diagnostics, probabilities;
 
 void main(string[] args)
 {
@@ -24,11 +25,13 @@ void main(string[] args)
         fit.shape[0], options.warmup + draws, options.warmup);
     writefln("%d post-warmup draws per chain, %d total\n", draws, draws * fit.shape[0]);
     writeln("           mean       sd     2.5%      25%      50%      75%    97.5%");
+    auto work = McmcWorkspace(draws * fit.shape[0]);
     void printRow(string name, string label)
     {
-        auto s = summarize(fit, name);
+        double[probabilities.length] q;
+        auto s = summarizeDraws!(Statistic.moments)(fit[name], work, probabilities, q[]);
         writefln("%-6s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f",
-            label, s.mean, s.sd, s.lower, s.q25, s.median, s.q75, s.upper);
+            label, s.mean, s.sd, q[0], q[1], q[2], q[3], q[4]);
     }
     if (correlated)
     {

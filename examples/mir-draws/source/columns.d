@@ -13,9 +13,8 @@ Throws: Exception if the name is absent.
 */
 auto posteriorColumn(Draws fit, size_t chain, string name)
 {
-    import mir.ndslice : sliced;
-    auto draws = fit.values.sliced(fit.shape);
-    return draws[chain, fit.savedWarmup .. $, fit.columnIndex(name)];
+    import posterior.mir : asMir;
+    return fit.asMir[name][chain];
 }
 
 unittest
