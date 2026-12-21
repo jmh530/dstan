@@ -76,7 +76,7 @@ Chain indices start at zero. The draws belong to D, so this code can read them a
 
 ## Summarize four chains
 
-This step uses the development checkout. If you use the published DStan 0.2.0 package, keep the original example and skip to [project setup](#use-dstan-in-your-own-project).
+This step uses the shared `Draws` type introduced in DStan 0.3.0. If you are following the [0.2.0 tutorial](https://github.com/jmh530/dstan/blob/6aa3f1e028f5c846a5111bdb9eac213a9ddb9ec0/docs/getting-started.md), use its one-chain example.
 
 In the [normal example](../examples/normal/app.d), add `options.chains = 4;` before `model.sample(options)`. Keep `model.close();` and the line that prints the shape and names. Replace the calculation starting at `auto theta` with the following code.
 
@@ -97,17 +97,17 @@ R-hat compares variation within and between chains. For this example it should b
 
 ## Use DStan in your own project
 
-Create a new application directory in a writable path without spaces. Save the following as `dub.json` to use DStan 0.2.0 from the [DUB registry](https://code.dlang.org/packages/dstan).
+Create a new application directory in a writable path without spaces. Save the following as `dub.json`. The version string selects DStan 0.3.0 from the [DUB registry](https://code.dlang.org/packages/dstan). To use a local checkout, including before the release is available on DUB, place the application directory beside the `dstan` checkout and replace `"0.3.0"` with `{"path": "../dstan"}`.
 
 ```json
 {
     "name": "stan-example",
     "targetType": "executable",
-    "dependencies": {"dstan": "0.2.0"}
+    "dependencies": {"dstan": "0.3.0"}
 }
 ```
 
-Create a `source` directory and copy the [original one-chain app.d](https://github.com/jmh530/dstan/blob/v0.2.0/examples/normal/app.d) into it. If you tried the four-chain example above, leave those development-only edits out of this project. Copy [normal.stan](../tests/models/normal.stan) into the application directory beside `dub.json`. From that directory, build and run the application in the terminal you used for setup.
+Create a `source` directory and copy [app.d](../examples/normal/app.d) into it. Either the original one-chain program or the [four-chain variant](#summarize-four-chains) works. Copy [normal.stan](../tests/models/normal.stan) into the application directory beside `dub.json`. From that directory, build and run the application in the terminal you used for setup.
 
 **Ubuntu or macOS**
 
@@ -123,6 +123,6 @@ dub build --arch=x86_64 "--compiler=$dc"
 dub run --arch=x86_64 "--compiler=$dc" -- normal.stan $tbb
 ```
 
-Check that the `dstan` entry in `dub.selections.json` is `0.2.0`. To test a local checkout, place the application directory beside the `dstan` directory and replace the version string with `{"path": "../dstan"}`.
+Check `dub.selections.json`. The `dstan` entry should show `0.3.0` for a registry install or the checkout path for a local build. DUB also resolves `dposterior` automatically. For the original program, expect shape `[1, 4000, 8]` and a mean near 2.5.
 
 To try two chains, change their starting values or reuse the draw buffer, continue with [NUTS sampling in the manual](manual.md#nuts-sampling).

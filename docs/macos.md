@@ -6,7 +6,7 @@ Start with the [shared prerequisites](getting-started.md#set-up-your-tools), the
 
 Pushes and pull requests run CI on Windows and Ubuntu. To test Apple silicon, open [macOS integration](https://github.com/jmh530/dstan/actions/workflows/macos.yml) in GitHub Actions, choose **Run workflow** and select the branch you want to test. For a pull request, check that the run used the commit under review.
 
-The [workflow](../.github/workflows/macos.yml) runs the core tests, C ABI fixtures, tutorial and full real-model integration suite. It also checks SIGINT recovery with one and two workers. The [0.2.0 run](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on Apple silicon with LDC 1.43.0 and TinyStan 0.3.3, including the incremental compilation tests. Intel Macs remain untested.
+The [workflow](../.github/workflows/macos.yml) runs the core tests, C ABI fixtures, tutorial and full real-model integration suite. It also checks SIGINT recovery with one and two workers. The [0.2.0 run](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on Apple silicon with LDC 1.43.0 and TinyStan 0.3.3, including the incremental compilation tests. For 0.3.0, verify the workflow on the exact commit to tag and record the result in the [release checklist](release-checklist.md#dstan-030-preparation). Intel Macs remain untested.
 
 If the Apple Command Line Tools are missing, run `xcode-select --install`, finish the installer, then check the selected developer directory, SDK and Apple Clang. [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
 

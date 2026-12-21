@@ -38,7 +38,7 @@ All tables occupy one contiguous D array. The offset is `(chain * savedDraws + d
 
 DStan re-exports `Draws` from the Phobos-only core of DPosterior. The first allocating NUTS fit builds an index of names and rectangular groups. The model retains this index for later NUTS fits without retaining earlier observations. Laplace and Pathfinder build their own indexes because they have different diagnostic columns. Each result's sampling, warmup and Mir views share its index and borrow its numerical storage. Caller-buffer methods retain their original storage contract.
 
-Local [shared draws checks](release-checklist.md#shared-draws-integration) used LDC 1.43.0 on Windows and Ubuntu under WSL. [Reading draws by name](manual.md#reading-draws-by-name)
+See [Reading draws by name](manual.md#reading-draws-by-name) for the public API and [shared Draws checks](release-checklist.md#shared-draws-integration) for the integration results.
 
 ## Checks at the native boundary
 
@@ -100,6 +100,8 @@ With the default 25 ELBO draws and a request of 50 output draws, an error on dra
 </details>
 
 ## What has been tested
+
+The [0.3.0 candidate checks](release-checklist.md#dstan-030-preparation) passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0. They covered the core and Mir example tests and both tutorial variants with a local DStan dependency and DPosterior 0.1.1 from DUB. The following results cover earlier revisions.
 
 Native Windows x64 and Ubuntu/WSL x86-64 passed the core and standalone consumer tests with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC also passed the C ABI fixtures and real-model suites on both platforms. The fixtures test the native argument and buffer contracts. Real models exercise compilation, loading, inference, interrupts and result access after closing a model. Ubuntu additionally compares output with TinyStan Python using the same compiled model.
 

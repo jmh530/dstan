@@ -2,7 +2,7 @@
 
 The [release checklist](release-checklist.md) records published versions, validation results and checks for future releases.
 
-Compilation, dynamic loading, native D input encoding, NUTS, optimization, Laplace and restricted single-path Pathfinder are implemented. Core result access supports named columns and borrowed views. Build revisions can coexist in separate directories. The release checklist distinguishes hosted platform qualification from local work on shared draws.
+Compilation, dynamic loading, native D input encoding, NUTS, optimization, Laplace and restricted single-path Pathfinder are implemented. Core result access supports named columns and borrowed views. Build revisions can coexist in separate directories. The release checklist tracks platform coverage for each release.
 
 1. Intel Macs remain untested. Track the experimental GDC 16 consumer job before expanding compiler support. Compare headers and repeat ABI, layout, lifetime and statistical tests before adding a TinyStan release.
 2. Recheck draw, metric and optimizer workspace dimensions when qualifying a new TinyStan or Stan version. Evaluate user callbacks separately, including D runtime thread registration and exception containment.
