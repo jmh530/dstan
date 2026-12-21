@@ -32,6 +32,7 @@ DUB fetches DPosterior `~>0.1.1` automatically. Mir is optional. [Try the exampl
 ## Using DStan
 
 - [User manual](docs/manual.md) covers model compilation, native D input, inference options and working with draws.
+- [Mir summary example](docs/manual.md#viewing-draws-with-mir) reports quantiles, mean Monte Carlo error, bulk and tail ESS, R-hat and per-chain NUTS counts.
 - [Incremental compilation](docs/manual.md#incremental-model-compilation) lets repeated builds reuse a library when the generated C++ and build settings match. This opt-in mode requires GNU Make 4 or later and has been tested on native Windows x64, Ubuntu x86-64 under WSL and Apple silicon.
 - [Precompiled headers](docs/manual.md#precompiled-headers) can speed up new model builds and edits. This opt-in setting costs extra time and disk space up front. You can use it with or without incremental compilation.
 - [Use DStan in your own project](docs/getting-started.md#use-dstan-in-your-own-project) shows how to add a DUB dependency.

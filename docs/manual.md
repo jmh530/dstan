@@ -295,9 +295,19 @@ Add `dependency "dposterior:mir" version="~>0.1.1"` to your application's `dub.s
 
 The [Mir example](../examples/mir-draws/source/app.d) runs four chains and saves warmup. Its [column view](../examples/mir-draws/source/columns.d) uses `fit.asMir[name][chain]`. Selecting one chain and a named sampling column gives a posterior series with a stride of `fit.shape[2]` doubles. Writes through this view update the original draws. The optional adapter brings in mir-algorithm. The DStan core requires neither Mir nor an external FFT library.
 
-The example prints the model name, chain count, iteration settings and total posterior draws. Its table follows [RStan's default quantiles](https://mc-stan.org/rstan/reference/print.stanfit.html) and includes the log posterior (`lp__`). For each row, DPosterior’s `summarizeDraws!(Statistic.moments)` computes the pooled mean, sample standard deviation and five requested type 7 quantiles across the 4,000 posterior draws per chain. All rows reuse one `McmcWorkspace`, preserving the original draw order. The table displays `x[1]` and `x[2]` for the correlated model. Use `x.1` and `x.2` for column lookup.
+The checkout's example extends the 0.3.0 table with Monte Carlo error, effective sample sizes and R-hat. Its five type 7 quantiles follow [RStan's default probabilities](https://mc-stan.org/rstan/reference/print.stanfit.html). For the normal model, four chains of 4,000 sampling draws each give the following output with seed 321.
 
-The NUTS diagnostics read the posterior views directly to count divergences and transitions reaching the configured maximum tree depth separately for each chain. These counts alone cannot establish convergence. The example does not compute Monte Carlo standard errors, effective sample sizes or R-hat.
+```text
+           mean   se_mean       sd     2.5%      25%      50%      75%    97.5%  ess_bulk  ess_tail    Rhat
+theta      2.49    0.0127     1.00     0.53     1.82     2.49     3.17     4.47      6210      9947   1.001
+lp__      -0.50    0.0073     0.70    -2.51    -0.67    -0.23    -0.05    -0.00      9289     11237   1.000
+```
+
+For `theta`, the posterior standard deviation (`sd`) is about 1. The Monte Carlo standard error of the estimated mean (`se_mean`) is about 0.013. The two ESS columns measure effective sample size in the bulk and tails. `Rhat` reports rank-normalized split R-hat with folding. An undefined statistic appears as `nan`. See [DPosterior's diagnostic definitions](https://github.com/jmh530/dposterior/blob/v0.1.1/docs/analysis.md#diagnostics).
+
+Each row uses one call to `summarizeDraws` on a named sampling view. All rows reuse one `McmcWorkspace` and leave the draw order intact. The example includes the log posterior (`lp__`). It displays `x[1]` and `x[2]` for the correlated model. Use `x.1` and `x.2` for column lookup.
+
+The NUTS section counts divergences and transitions reaching the maximum tree depth separately for each chain after warmup. These counts alone cannot establish convergence.
 
 Run `dub test --root=examples/mir-draws` for the layout and summary tests. For the normal model, use the [tutorial commands](getting-started.md) with `--root=examples/mir-draws`. To summarize both `x.1` and `x.2`, keep the filename `correlated.stan` so the example selects the [two-parameter model](../tests/models/correlated.stan). From the repository root, use the same platform setup as the tutorial.
 

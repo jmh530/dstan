@@ -65,6 +65,20 @@ The [PR #65 workflow](https://github.com/jmh530/dstan/actions/runs/50676445165) 
 
 On Windows x64, DMD 2.114.0 passed the core tests with `TINYSTAN` unset. A temporary application using the local DStan checkout and cached DPosterior 0.1.1 ran the README, [four-chain tutorial](getting-started.md#summarize-four-chains) and [named draw examples](manual.md#reading-draws-by-name) against previously compiled TinyStan 0.3.3 models. The tutorial returned shape `[4, 4000, 8]`, mean 2.49181, sample standard deviation 1.0032 and R-hat 1.00051. The examples checked saved warmup offsets, vector selection, summary order and matrix indexing.
 
+## Mir summary diagnostics after 0.3.0
+
+On native Windows x64 and Ubuntu x86-64 under WSL, LDC 1.43.0 passed the core and Mir example unit tests with `TINYSTAN` unset. The optional example resolved DPosterior 0.1.1 without dfft. The row test checks the column order and compares a fit with saved warmup against the same two chains supplied directly without warmup. A second test uses two ascending chains of 12 draws each so bulk and tail ESS round to distinct values. Reversing the columns in a temporary Windows copy triggered the new assertion.
+
+Both platforms ran the [normal and correlated examples](manual.md#viewing-draws-with-mir) with TinyStan 0.3.3, seed 321 and 16,000 post-warmup draws per model. No chain had divergences or maximum tree depth hits. The table shows the displayed precision.
+
+| Platform | Parameter | Mean | MCSE of mean | SD | Bulk ESS | Tail ESS | R-hat |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Both | `theta` | 2.49 | 0.0127 | 1.00 | 6210 | 9947 | 1.001 |
+| Windows | `x[1]` | 0.01 | 0.0137 | 1.00 | 5335 | 7574 | 1.000 |
+| Windows | `x[2]` | 0.02 | 0.0192 | 1.40 | 5338 | 7412 | 1.000 |
+| Ubuntu | `x[1]` | 0.01 | 0.0138 | 1.00 | 5294 | 7237 | 1.000 |
+| Ubuntu | `x[2]` | 0.02 | 0.0194 | 1.40 | 5234 | 6931 | 1.001 |
+
 ## Future releases
 
 ### Release preparation PR
