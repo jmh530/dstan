@@ -15,6 +15,25 @@ On December 13, 2026, separate clean DUB projects fetched 0.1.0 and 0.1.2 from t
 
 The v0.2.0 tag points to `e9fd6de`. All nine [Windows and Linux jobs](https://github.com/jmh530/dstan/actions/runs/49635919041) and the [Apple silicon workflow](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on that commit. On native Windows x64 with LDC 1.43.0, a clean application fetched the exact `0.2.0` dependency from DUB, built without TinyStan and ran the tutorial with TinyStan 0.3.3. It returned shape `[1, 4000, 8]` and a posterior mean of 2.47669 for `theta`.
 
+## DStan 0.3.0 preparation
+
+[Release notes](releases/v0.3.0.md) · [Application setup](getting-started.md#use-dstan-in-your-own-project) · [Migration from 0.2.0](manual.md#migrating-from-dstan-020)
+
+The [PR #66 workflow](https://github.com/jmh530/dstan/actions/runs/50727801089) passed on `7a4eb7c`. Its tree matches `231ded6`, the base for these documentation changes.
+
+On December 21, 2026, clean applications on native Windows x64 and Ubuntu x86-64 under WSL used the local DStan candidate via `{"path": "../dstan"}`. Each started with an empty DUB home and resolved DPosterior 0.1.1 as the only external core dependency. With LDC 1.43.0 and `TINYSTAN` unset, both applications built and the DStan core and Mir example unit tests passed. The optional example emitted deprecation warnings from mir-core 1.7.4 for `LLVM_version`.
+
+Each platform compiled its own normal model with TinyStan 0.3.3. Both returned the same displayed results.
+
+| Tutorial | Shape | Mean | Sample SD | R-hat | Bulk ESS | Tail ESS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Original | `[1, 4000, 8]` | 2.47669 | — | — | — | — |
+| Four chains | `[4, 4000, 8]` | 2.49181 | 1.0032 | 1.00051 | 6210.3 | 9947.13 |
+
+The release notes example also ran against the Windows model and reproduced the four-chain summary. All 152 relative links in the README and documentation resolved.
+
+The [shared Draws integration](#shared-draws-integration) has separate full-suite results. The release preparation PR still needs CI on its final revision. After merging, verify the tree and run CI including Apple silicon on the exact commit to tag. DStan 0.3.0 registry verification remains pending until publication. Follow the [release steps](#future-releases).
+
 ## Shared Draws integration
 
 The core and Mir example use [DPosterior](https://code.dlang.org/packages/dposterior) `~>0.1.1`. Version 0.1.0 introduced `Draws`, `DrawLayout.bind` and `dposterior:mir`. Version 0.1.1 is the first BSD-3-Clause release. DStan re-exports its `Draws` type and uses the optional `dposterior:mir` adapter in the Mir example. Existing saved-row indexing and caller buffers retain their layout. The result type now belongs to `posterior.result`, so rebuild consumers together with DStan.

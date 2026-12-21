@@ -209,7 +209,7 @@ Use `auto fit = model.laplaceSampleWithHessian(mode, 4000, 987);` to receive the
 
 ## Reading draws by name
 
-On the development branch, `import dstan;` exposes DPosterior's `Draws`. DStan runs the model and supplies the draw buffer. DPosterior provides named views, summaries and diagnostics. The optional Mir adapter exposes multidimensional slices.
+Starting with DStan 0.3.0, `import dstan;` exposes DPosterior's `Draws`. DStan runs the model and supplies the draw buffer. DPosterior provides named views, summaries and diagnostics. The optional Mir adapter exposes multidimensional slices.
 
 Using the [two-chain NUTS settings](#nuts-sampling), save warmup before sampling. With the default 1,000 warmup iterations, each chain now has 5,000 saved rows. The view `theta[0]` contains only the 4,000 sampling draws from chain zero.
 

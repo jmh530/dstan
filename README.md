@@ -2,17 +2,17 @@
 
 DStan lets a D program compile a Stan model, run inference, and read the results by parameter name. It runs models inside your process using TinyStan **0.3.3**, which bundles Stan **2.39.0**. DStan checks both versions when it opens a model library and requires an exact match. You can sample with NUTS, find a posterior mode, or draw from a Laplace or single-path Pathfinder approximation. Draws live in ordinary D arrays.
 
-[Run your first model](docs/getting-started.md) to sample a normal distribution and read the posterior mean in D. DMD and LDC have both been tested on native Windows x64 and Ubuntu x86-64. Choose the setup guide for your platform.
+[Run your first model](docs/getting-started.md) to sample a normal distribution and read the posterior mean in D. The [0.3.0 tutorial checks](docs/release-checklist.md#dstan-030-preparation) passed with LDC 1.43.0 on native Windows x64 and Ubuntu x86-64 under WSL. Choose the setup guide for your platform.
 
 | Platform | Toolchain guide |
 | --- | --- |
 | Native Windows x64 | [Set up D, GNU Make and MinGW-w64](docs/windows.md) |
 | Ubuntu x86-64, including WSL | [Set up D, GNU Make and G++](docs/ubuntu.md) |
-| macOS | [Set up the macOS toolchain](docs/macos.md). On Apple silicon, LDC 1.43.0 passed the core tests, ABI fixtures, real-model suite and SIGINT checks. Intel Macs remain untested. |
+| macOS | [Set up the macOS toolchain](docs/macos.md). Apple silicon uses a separate workflow. The last verified release here is 0.2.0. Intel Macs remain untested. |
 
 ## Summarize draws across chains
 
-On the development branch, DStan returns [DPosterior](https://code.dlang.org/packages/dposterior)'s `Draws` from NUTS sampling. With the [normal model](docs/getting-started.md#follow-one-run-in-d) loaded, select `theta` by name to summarize all four chains. The view skips saved warmup and reads directly from the model output.
+Starting with 0.3.0, DStan returns [DPosterior](https://code.dlang.org/packages/dposterior)'s `Draws` from NUTS sampling. With the [normal model](docs/getting-started.md#follow-one-run-in-d) loaded, select `theta` by name to summarize all four chains. The view skips saved warmup and reads directly from the model output.
 
 ```d
 import dstan;
@@ -27,7 +27,7 @@ writeln("Mean ", s.mean, "  SD ", s.sd, "  R-hat ", s.rhat);
 writeln("Bulk ESS ", s.bulk, "  Tail ESS ", s.tail);
 ```
 
-DUB fetches DPosterior `~>0.1.1` automatically. Mir is optional. [Try the example](docs/getting-started.md#summarize-four-chains), [explore the draw views](docs/manual.md#reading-draws-by-name) or [migrate from DStan 0.2.0](docs/manual.md#migrating-from-dstan-020). The [published 0.2.0 tutorial](docs/getting-started.md#use-dstan-in-your-own-project) still uses the original result type.
+DUB fetches DPosterior `~>0.1.1` automatically. Mir is optional. [Try the example](docs/getting-started.md#summarize-four-chains), [explore the draw views](docs/manual.md#reading-draws-by-name) or [migrate from DStan 0.2.0](docs/manual.md#migrating-from-dstan-020). [Project setup](docs/getting-started.md#use-dstan-in-your-own-project) covers both a local checkout and a DUB release.
 
 ## Using DStan
 
@@ -35,7 +35,7 @@ DUB fetches DPosterior `~>0.1.1` automatically. Mir is optional. [Try the exampl
 - [Incremental compilation](docs/manual.md#incremental-model-compilation) lets repeated builds reuse a library when the generated C++ and build settings match. This opt-in mode requires GNU Make 4 or later and has been tested on native Windows x64, Ubuntu x86-64 under WSL and Apple silicon.
 - [Precompiled headers](docs/manual.md#precompiled-headers) can speed up new model builds and edits. This opt-in setting costs extra time and disk space up front. You can use it with or without incremental compilation.
 - [Use DStan in your own project](docs/getting-started.md#use-dstan-in-your-own-project) shows how to add a DUB dependency.
-- [DStan 0.2.0 release notes](docs/releases/v0.2.0.md) cover new features, compatibility and platform support.
+- [DStan 0.3.0 release notes](docs/releases/v0.3.0.md) cover new features, compatibility and platform support.
 - [API reference](docs/manual.md#generate-the-api-reference) explains how to build the reference locally.
 
 ## Developing DStan
