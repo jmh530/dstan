@@ -101,11 +101,11 @@ With the default 25 ELBO draws and a request of 50 output draws, an error on dra
 
 ## What has been tested
 
-The [0.3.0 candidate checks](release-checklist.md#dstan-030-preparation) passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0. They covered the core and Mir example tests and both tutorial variants with a local DStan dependency and DPosterior 0.1.1 from DUB. The following results cover earlier revisions.
+The [0.3.0 candidate checks](release-checklist.md#dstan-030-preparation) passed on native Windows x64 and Ubuntu x86-64 under WSL with LDC 1.43.0. They covered the core and Mir example tests and both tutorial variants with a local DStan dependency and DPosterior 0.1.1 from DUB. The [published DUB package](release-checklist.md#published-versions) reproduced both tutorials on the same platforms.
 
 Native Windows x64 and Ubuntu/WSL x86-64 passed the core and standalone consumer tests with DMD 2.112.0, DMD 2.114.0 and LDC 1.43.0. LDC also passed the C ABI fixtures and real-model suites on both platforms. The fixtures test the native argument and buffer contracts. Real models exercise compilation, loading, inference, interrupts and result access after closing a model. Ubuntu additionally compares output with TinyStan Python using the same compiled model.
 
-On Apple silicon, the [0.2.0 integration run](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed the core tests, C ABI fixtures, normal-model tutorial and full real-model suite with LDC 1.43.0 and TinyStan 0.3.3. The SIGINT probe verified signal handler restoration and reuse of the same model with one and two workers. Intel Macs remain untested.
+On Apple silicon, the [0.3.0 integration run](https://github.com/jmh530/dstan/actions/runs/50866034818) passed the core tests, C ABI fixtures, normal-model tutorial and full real-model suite with LDC 1.43.0 and TinyStan 0.3.3. The SIGINT probe verified signal handler restoration and reuse of the same model with one and two workers. Intel Macs remain untested.
 
 On Ubuntu, GDC 16.2 passed the core and ABI tests and the normal-model tutorial with a C11-preprocessed TinyStan header. See the [experimental GDC setup](ubuntu.md#experimental-gdc-16-setup).
 
