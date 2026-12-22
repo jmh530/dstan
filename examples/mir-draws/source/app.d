@@ -1,7 +1,7 @@
 import dstan;
 import std.exception : enforce;
-import posterior : McmcWorkspace, Statistic, summarizeDraws;
-import summaries : diagnostics, probabilities;
+import posterior : McmcWorkspace;
+import summaries : diagnostics, summaryHeader, summaryRow;
 
 void main(string[] args)
 {
@@ -24,22 +24,15 @@ void main(string[] args)
     writefln("%d chains, each with iter=%d, warmup=%d, thin=1",
         fit.shape[0], options.warmup + draws, options.warmup);
     writefln("%d post-warmup draws per chain, %d total\n", draws, draws * fit.shape[0]);
-    writeln("           mean       sd     2.5%      25%      50%      75%    97.5%");
-    auto work = McmcWorkspace(draws * fit.shape[0]);
-    void printRow(string name, string label)
-    {
-        double[probabilities.length] q;
-        auto s = summarizeDraws!(Statistic.moments)(fit[name], work, probabilities, q[]);
-        writefln("%-6s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f",
-            label, s.mean, s.sd, q[0], q[1], q[2], q[3], q[4]);
-    }
+    writeln(summaryHeader);
+    auto work = McmcWorkspace(draws * fit.shape[0], draws);
     if (correlated)
     {
-        printRow("x.1", "x[1]");
-        printRow("x.2", "x[2]");
+        writeln(summaryRow(fit, "x.1", "x[1]", work));
+        writeln(summaryRow(fit, "x.2", "x[2]", work));
     }
-    else printRow("theta", "theta");
-    printRow("lp__", "lp__");
+    else writeln(summaryRow(fit, "theta", "theta", work));
+    writeln(summaryRow(fit, "lp__", "lp__", work));
 
     writefln("\nNUTS diagnostics (maximum tree depth %d)", options.maxTreeDepth);
     writeln("Chain    Divergences    Max depth hits");

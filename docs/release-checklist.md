@@ -10,10 +10,13 @@ The following releases are available from the [DUB registry](https://code.dlang.
 | [v0.1.1](https://github.com/jmh530/dstan/tree/v0.1.1) | `89c270c` | Added SIGINT recovery checks to the Apple silicon workflow and updated the README tutorial link. |
 | [v0.1.2](https://github.com/jmh530/dstan/tree/v0.1.2) | `a99df28` | Fixed a GDC 16.2 runtime crash by using a dedicated inference lock. Added tests for the NUTS draw buffer and Laplace Hessian byte limits. Clarified maintainer and code generation credits. |
 | [v0.2.0](https://github.com/jmh530/dstan/releases/tag/v0.2.0) | `e9fd6de` | Added opt-in incremental compilation, Mir example summaries and diagnostics, workspace size checks and benchmarks. See the [release notes](releases/v0.2.0.md). |
+| [v0.3.0](https://github.com/jmh530/dstan/releases/tag/v0.3.0) | `66f4484` | Shared DPosterior draws, named views and a four-chain tutorial. See the [release notes](releases/v0.3.0.md). |
 
 On December 13, 2026, separate clean DUB projects fetched 0.1.0 and 0.1.2 from the registry on Ubuntu x86-64 under WSL with LDC 1.43.0. Both built and ran the [standalone example](getting-started.md#use-dstan-in-your-own-project) with TinyStan 0.3.3. Each returned 4,000 draws and a posterior mean of 2.47669 for `theta`.
 
 The v0.2.0 tag points to `e9fd6de`. All nine [Windows and Linux jobs](https://github.com/jmh530/dstan/actions/runs/49635919041) and the [Apple silicon workflow](https://github.com/jmh530/dstan/actions/runs/49643099520/job/152968689184) passed on that commit. On native Windows x64 with LDC 1.43.0, a clean application fetched the exact `0.2.0` dependency from DUB, built without TinyStan and ran the tutorial with TinyStan 0.3.3. It returned shape `[1, 4000, 8]` and a posterior mean of 2.47669 for `theta`.
+
+On December 21, 2026, the v0.3.0 tag and DUB registry both identified `66f4484`. With LDC 1.43.0 on native Windows x64 and Ubuntu x86-64 under WSL, fresh applications with empty DUB homes resolved exactly DStan 0.3.0 and DPosterior 0.1.1. Both built with `TINYSTAN` unset and ran the tagged one-chain and four-chain tutorials with TinyStan 0.3.3. Both reproduced the [candidate results](#dstan-030-preparation).
 
 ## DStan 0.3.0 preparation
 
@@ -32,7 +35,7 @@ Each platform compiled its own normal model with TinyStan 0.3.3. Both returned t
 
 The release notes example also ran against the Windows model and reproduced the four-chain summary. All 152 relative links in the README and documentation resolved.
 
-The [shared Draws integration](#shared-draws-integration) has separate full-suite results. The release preparation PR still needs CI on its final revision. After merging, verify the tree and run CI including Apple silicon on the exact commit to tag. DStan 0.3.0 registry verification remains pending until publication. Follow the [release steps](#future-releases).
+The [shared Draws integration](#shared-draws-integration) has separate full-suite results. The [release preparation PR](https://github.com/jmh530/dstan/actions/runs/50849226117) passed on `822a7a6`. The squash merge `66f4484` had the same tree. All nine [Windows and Linux jobs](https://github.com/jmh530/dstan/actions/runs/50854425202) and the [Apple silicon workflow](https://github.com/jmh530/dstan/actions/runs/50866034818) passed on the tagged commit.
 
 ## Shared Draws integration
 
@@ -61,6 +64,20 @@ The following checks used the adjacent DPosterior checkout at `828da0d` on Windo
 The [PR #65 workflow](https://github.com/jmh530/dstan/actions/runs/50676445165) passed on `18fda7e`. The squash merge `0af75ac` has the same tree.
 
 On Windows x64, DMD 2.114.0 passed the core tests with `TINYSTAN` unset. A temporary application using the local DStan checkout and cached DPosterior 0.1.1 ran the README, [four-chain tutorial](getting-started.md#summarize-four-chains) and [named draw examples](manual.md#reading-draws-by-name) against previously compiled TinyStan 0.3.3 models. The tutorial returned shape `[4, 4000, 8]`, mean 2.49181, sample standard deviation 1.0032 and R-hat 1.00051. The examples checked saved warmup offsets, vector selection, summary order and matrix indexing.
+
+## Mir summary diagnostics after 0.3.0
+
+On native Windows x64 and Ubuntu x86-64 under WSL, LDC 1.43.0 passed the core and Mir example unit tests with `TINYSTAN` unset. The optional example resolved DPosterior 0.1.1 without dfft. The row test checks the column order and compares a fit with saved warmup against the same two chains supplied directly without warmup. A second test uses two ascending chains of 12 draws each so bulk and tail ESS round to distinct values. Reversing the columns in a temporary Windows copy triggered the new assertion.
+
+Both platforms ran the [normal and correlated examples](manual.md#viewing-draws-with-mir) with TinyStan 0.3.3, seed 321 and 16,000 post-warmup draws per model. No chain had divergences or maximum tree depth hits. The table shows the displayed precision.
+
+| Platform | Parameter | Mean | MCSE of mean | SD | Bulk ESS | Tail ESS | R-hat |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Both | `theta` | 2.49 | 0.0127 | 1.00 | 6210 | 9947 | 1.001 |
+| Windows | `x[1]` | 0.01 | 0.0137 | 1.00 | 5335 | 7574 | 1.000 |
+| Windows | `x[2]` | 0.02 | 0.0192 | 1.40 | 5338 | 7412 | 1.000 |
+| Ubuntu | `x[1]` | 0.01 | 0.0138 | 1.00 | 5294 | 7237 | 1.000 |
+| Ubuntu | `x[2]` | 0.02 | 0.0194 | 1.40 | 5234 | 6931 | 1.001 |
 
 ## Future releases
 
